@@ -72,6 +72,12 @@ export async function setMenuButton(chatId, text) {
 
 // Verify initData per Telegram's algorithm and return the user, or null.
 // maxAgeSec guards against a replayed initData from an old session.
+//
+// The data-check-string is "all received fields except hash", so the
+// "signature" field Telegram adds for third-party Ed25519 validation counts
+// too. Dropping it was a real bug: every request from a current Telegram
+// client failed the check. The hash is still compared against the variant
+// without it, since only Telegram can produce either one.
 export function verifyInitData(initData, maxAgeSec = 86400) {
   try {
     if (!initData || !TOKEN) return null;
@@ -79,11 +85,16 @@ export function verifyInitData(initData, maxAgeSec = 86400) {
     const hash = params.get("hash");
     if (!hash) return null;
     params.delete("hash");
-    params.delete("signature");
-    const dataCheck = [...params.entries()].sort((a, b) => (a[0] < b[0] ? -1 : 1)).map(([k, v]) => `${k}=${v}`).join("\n");
+
     const secret = crypto.createHmac("sha256", "WebAppData").update(TOKEN).digest();
-    const calc = crypto.createHmac("sha256", secret).update(dataCheck).digest("hex");
-    if (calc.length !== hash.length || !crypto.timingSafeEqual(Buffer.from(calc), Buffer.from(hash))) return null;
+    const check = (entries) => {
+      const data = entries.sort((a, b) => (a[0] < b[0] ? -1 : 1)).map(([k, v]) => `${k}=${v}`).join("\n");
+      const calc = crypto.createHmac("sha256", secret).update(data).digest("hex");
+      return calc.length === hash.length && crypto.timingSafeEqual(Buffer.from(calc), Buffer.from(hash));
+    };
+    const all = [...params.entries()];
+    if (!check(all) && !check(all.filter(([k]) => k !== "signature"))) return null;
+
     const authDate = Number(params.get("auth_date") || 0);
     if (!authDate || Date.now() / 1000 - authDate > maxAgeSec) return null;
     const user = JSON.parse(params.get("user") || "{}");

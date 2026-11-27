@@ -58,6 +58,10 @@
         <button class="seg" data-rim="0.05" type="button">Толстый</button>
       </div>
       <div id="emoji" class="row emoji" role="group" aria-label="emoji"></div>
+      <button id="more-emoji" class="rowbtn" type="button">
+        <span id="t-more-emoji">Показать все</span>
+        <svg class="chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg>
+      </button>
     </div>
 
     <div class="footer">
@@ -79,6 +83,21 @@
     </div>
   </section>
 </main>
+
+<!-- all emoji, as a bottom sheet -->
+<div id="sheet" class="sheet" hidden>
+  <div class="sheet-back" data-close></div>
+  <div class="sheet-card" role="dialog" aria-modal="true" aria-labelledby="sheet-title">
+    <div class="grip" aria-hidden="true"></div>
+    <div class="sheet-head">
+      <h2 id="sheet-title">Эмодзи</h2>
+      <button class="x" type="button" data-close aria-label="Close">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg>
+      </button>
+    </div>
+    <div id="all-emoji" class="all-emoji"></div>
+  </div>
+</div>
 
 <input id="file" type="file" accept="image/png,image/jpeg,image/webp" hidden>
 <script type="module" src="/app.js"></script>

@@ -26,6 +26,13 @@ function readBody(req, limit = 2_000_000) {
 
 const user = (req) => verifyInitData(req.headers["x-init-data"] || "");
 
+// A rejected request wrote nothing to the logs before, so a failure in the
+// wild was invisible. Every refusal now leaves one line.
+function refuse(res, code, error, note) {
+  console.error("refused", code, error, note || "");
+  return json(res, code, { error });
+}
+
 export default async function handler(req, res) {
   const url = new URL(req.url, "http://localhost");
   const route = url.pathname.replace(/^\/api\/?/, "").split("/")[0];
@@ -51,9 +58,9 @@ export default async function handler(req, res) {
     // --- Photo the bot received, handed to the editor ---------------------
     if (route === "photo") {
       const u = user(req);
-      if (!u) return json(res, 401, { error: "auth" });
+      if (!u) return refuse(res, 401, "auth", "photo");
       const fileId = unsignFileId(url.searchParams.get("p") || "");
-      if (!fileId) return json(res, 400, { error: "file" });
+      if (!fileId) return refuse(res, 400, "file", "bad signature");
       const f = await tg("getFile", { file_id: fileId });
       if (!f?.ok) return json(res, 404, { error: "file" });
       const r = await fetch(`https://api.telegram.org/file/bot${TOKEN}/${f.result.file_path}`, { signal: AbortSignal.timeout(20000) });
@@ -69,7 +76,7 @@ export default async function handler(req, res) {
     // --- How many stickers the user has -----------------------------------
     if (route === "pack") {
       const u = user(req);
-      if (!u) return json(res, 401, { error: "auth" });
+      if (!u) return refuse(res, 401, "auth", "pack");
       return json(res, 200, await packInfo(u.id));
     }
 
@@ -77,13 +84,13 @@ export default async function handler(req, res) {
     if (route === "sticker") {
       if (req.method !== "POST") return json(res, 405, { error: "method" });
       const u = user(req);
-      if (!u) return json(res, 401, { error: "auth" });
+      if (!u) return refuse(res, 401, "auth", "sticker");
       const body = JSON.parse((await readBody(req)).toString("utf8") || "{}");
       const webp = Buffer.from(String(body.image || ""), "base64");
-      if (webp.length < 100 || webp.length > MAX_STICKER_BYTES) return json(res, 400, { error: "size" });
+      if (webp.length < 100 || webp.length > MAX_STICKER_BYTES) return refuse(res, 400, "size", webp.length + " bytes");
       const isWebp = webp.toString("latin1", 0, 4) === "RIFF" && webp.toString("latin1", 8, 12) === "WEBP";
       const isPng = webp.toString("latin1", 1, 4) === "PNG";
-      if (!isWebp && !isPng) return json(res, 400, { error: "format" });
+      if (!isWebp && !isPng) return refuse(res, 400, "format", "neither webp nor png");
 
       const out = await addSticker({ userId: u.id, userName: u.name, lang: u.lang, image: webp, png: isPng, emoji: String(body.emoji || "⭐").slice(0, 8) });
 

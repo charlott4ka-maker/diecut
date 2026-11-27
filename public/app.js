@@ -15,6 +15,7 @@ const COPY = {
     errEmpty: "Не знайшов, що вирізати. Спробуй фото, де об'єкт видно чіткіше.",
     errSave: "Не вийшло додати наклейку. Спробуй ще раз.",
     errPhoto: "Не вдалося відкрити фото.",
+    moreEmoji: "Показати все", allEmoji: "Емодзі",
   },
   ru: {
     title: "Стикер из фото", sub: "Вырежу фон, добавлю белый кант и мягкую тень.",
@@ -25,6 +26,7 @@ const COPY = {
     errEmpty: "Не нашёл, что вырезать. Попробуй фото, где объект видно чётче.",
     errSave: "Не получилось добавить стикер. Попробуй ещё раз.",
     errPhoto: "Не удалось открыть фото.",
+    moreEmoji: "Показать все", allEmoji: "Эмодзи",
   },
   en: {
     title: "Sticker from a photo", sub: "Background out, white die-cut rim, soft shadow.",
@@ -35,6 +37,7 @@ const COPY = {
     errEmpty: "Found nothing to cut out. Try a photo where the subject stands out.",
     errSave: "Could not add the sticker. Please try again.",
     errPhoto: "Could not open that photo.",
+    moreEmoji: "Show all", allEmoji: "Emoji",
   },
 };
 const code = (tg?.initDataUnsafe?.user?.language_code || navigator.language || "en").toLowerCase();
@@ -58,7 +61,20 @@ function toast(text, bad = false) {
   toastTimer = setTimeout(() => { box.hidden = true; }, 3200);
 }
 
+// Twelve on the screen, the rest one tap away in the sheet.
 const EMOJI = ["⭐", "😍", "🔥", "😂", "🥰", "👍", "😎", "🎉", "❤️", "🙃", "🤯", "💀"];
+const ALL_EMOJI = [
+  "😀", "😁", "😂", "🤣", "😊", "😍", "🥰", "😘", "😗", "😎", "🤩", "🥳",
+  "🤔", "🤨", "😐", "🙃", "😏", "😴", "🤤", "😪", "😭", "😤", "😡", "🤬",
+  "🤯", "😱", "🥺", "😢", "😇", "🤗", "🤭", "🤫", "😬", "🙄", "😉", "😜",
+  "🤪", "😝", "🤑", "🤠", "🥶", "🥵", "🤒", "🤕", "🤢", "🥴", "😈", "👻",
+  "👍", "👎", "👌", "🤌", "✌️", "🤞", "🤟", "🤙", "👋", "🙌", "👏", "🙏",
+  "💪", "👀", "💅", "🧠", "❤️", "🧡", "💛", "💚", "💙", "💜", "🖤", "🤍",
+  "💔", "💖", "💘", "💕", "✨", "⭐", "🌟", "💫", "⚡", "🔥", "❄️", "🌈",
+  "🐶", "🐱", "🐻", "🐼", "🦊", "🐰", "🐸", "🦄", "🐥", "🐢", "🦋", "🐝",
+  "🍕", "🍔", "🍟", "🍩", "🍪", "🎂", "🍓", "🍒", "🥑", "☕", "🍷", "🍾",
+  "🎉", "🎁", "🎄", "🎃", "💀", "🏆", "🚀", "💡", "📷", "🎧", "💸", "💯",
+];
 let emoji = EMOJI[0];
 let rim = 0.034;
 
@@ -79,26 +95,64 @@ function applyCopy() {
   $("done-title").textContent = L.done;
   $("done-sub").textContent = L.doneSub;
   $("open-pack").textContent = L.openPack;
+  $("t-more-emoji").textContent = L.moreEmoji;
+  $("sheet-title").textContent = L.allEmoji;
   document.querySelectorAll(".seg").forEach((b, i) => { b.textContent = L.rim[i]; });
 }
 
+// The quick row is always twelve cells. An emoji picked in the sheet that is
+// not one of the twelve takes the first cell, so the choice stays visible.
 function buildEmoji() {
   const box = $("emoji");
   box.innerHTML = "";
-  EMOJI.forEach((e, i) => {
+  const quick = EMOJI.includes(emoji) ? EMOJI : [emoji, ...EMOJI.slice(0, EMOJI.length - 1)];
+  for (const e of quick) {
     const b = document.createElement("button");
     b.type = "button";
     b.textContent = e;
-    if (i === 0) b.classList.add("is-on");
-    b.addEventListener("click", () => {
-      emoji = e;
-      box.querySelectorAll("button").forEach((x) => x.classList.remove("is-on"));
-      b.classList.add("is-on");
-      tap();
-    });
+    if (e === emoji) b.classList.add("is-on");
+    b.addEventListener("click", () => pickEmoji(e));
     box.appendChild(b);
-  });
+  }
 }
+
+function pickEmoji(e) {
+  emoji = e;
+  buildEmoji();
+  tap();
+}
+
+// --- all emoji, in a bottom sheet -----------------------------------------
+function buildAllEmoji() {
+  const box = $("all-emoji");
+  box.innerHTML = "";
+  for (const e of ALL_EMOJI) {
+    const b = document.createElement("button");
+    b.type = "button";
+    b.textContent = e;
+    if (e === emoji) b.classList.add("is-on");
+    b.addEventListener("click", () => { pickEmoji(e); closeSheet(); });
+    box.appendChild(b);
+  }
+}
+
+function openSheet() {
+  buildAllEmoji();
+  $("sheet").hidden = false;
+  tap();
+  // Telegram's own back control closes the sheet, as people expect on a phone.
+  try { tg?.BackButton?.show(); } catch {}
+}
+
+function closeSheet() {
+  $("sheet").hidden = true;
+  try { tg?.BackButton?.hide(); } catch {}
+}
+
+$("more-emoji").addEventListener("click", openSheet);
+$("sheet").querySelectorAll("[data-close]").forEach((el) => el.addEventListener("click", closeSheet));
+document.addEventListener("keydown", (e) => { if (e.key === "Escape" && !$("sheet").hidden) closeSheet(); });
+try { tg?.BackButton?.onClick(closeSheet); } catch {}
 
 document.querySelectorAll(".seg").forEach((b) => {
   b.addEventListener("click", () => {
