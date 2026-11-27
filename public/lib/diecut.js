@@ -1,0 +1,183 @@
+// ---------------------------------------------------------------------------
+// Turns a photo plus an alpha mask into a die-cut sticker: the subject, a white
+// rim of even thickness around it, and a soft shadow under the rim.
+//
+// The rim comes from an exact Euclidean distance transform of the silhouette,
+// not from stamping the shape at offsets: distances are real distances, so the
+// rim keeps the same thickness everywhere and corners come out round.
+// ---------------------------------------------------------------------------
+
+const INF = 1e20;
+
+// 1D squared distance transform of a sampled function (Felzenszwalb &
+// Huttenlocher, 2012). d, v and z are scratch buffers owned by the caller.
+function pass1d(f, n, d, v, z) {
+  let k = 0;
+  v[0] = 0; z[0] = -INF; z[1] = INF;
+  for (let q = 1; q < n; q++) {
+    let s = (f[q] + q * q - (f[v[k]] + v[k] * v[k])) / (2 * q - 2 * v[k]);
+    while (s <= z[k]) {
+      k--;
+      s = (f[q] + q * q - (f[v[k]] + v[k] * v[k])) / (2 * q - 2 * v[k]);
+    }
+    k++; v[k] = q; z[k] = s; z[k + 1] = INF;
+  }
+  k = 0;
+  for (let q = 0; q < n; q++) {
+    while (z[k + 1] < q) k++;
+    const dq = q - v[k];
+    d[q] = dq * dq + f[v[k]];
+  }
+}
+
+// Distance in pixels from every pixel to the nearest pixel where inside[i] is
+// truthy. Pixels inside the shape get 0.
+export function distanceField(inside, w, h) {
+  const f = new Float64Array(Math.max(w, h));
+  const d = new Float64Array(Math.max(w, h));
+  const v = new Int32Array(Math.max(w, h));
+  const z = new Float64Array(Math.max(w, h) + 1);
+  const grid = new Float64Array(w * h);
+
+  for (let i = 0; i < w * h; i++) grid[i] = inside[i] ? 0 : INF;
+
+  for (let x = 0; x < w; x++) {
+    for (let y = 0; y < h; y++) f[y] = grid[y * w + x];
+    pass1d(f, h, d, v, z);
+    for (let y = 0; y < h; y++) grid[y * w + x] = d[y];
+  }
+  for (let y = 0; y < h; y++) {
+    const row = y * w;
+    for (let x = 0; x < w; x++) f[x] = grid[row + x];
+    pass1d(f, w, d, v, z);
+    for (let x = 0; x < w; x++) grid[row + x] = d[x];
+  }
+
+  const out = new Float32Array(w * h);
+  for (let i = 0; i < w * h; i++) out[i] = Math.sqrt(grid[i]);
+  return out;
+}
+
+const canvas2d = (w, h) => {
+  const c = document.createElement("canvas");
+  c.width = w; c.height = h;
+  return c;
+};
+
+// Smallest rectangle holding every pixel whose mask value clears `t`.
+function bbox(mask, w, h, t = 0.4) {
+  let x0 = w, y0 = h, x1 = -1, y1 = -1;
+  for (let y = 0; y < h; y++) {
+    const row = y * w;
+    for (let x = 0; x < w; x++) {
+      if (mask[row + x] >= t) {
+        if (x < x0) x0 = x;
+        if (x > x1) x1 = x;
+        if (y < y0) y0 = y;
+        if (y > y1) y1 = y;
+      }
+    }
+  }
+  if (x1 < 0) return null;
+  return { x: x0, y: y0, w: x1 - x0 + 1, h: y1 - y0 + 1 };
+}
+
+export const STICKER_SIZE = 512;
+
+// image: an ImageBitmap / HTMLImageElement / canvas of the source photo.
+// mask:  Float32Array of width*height values in 0..1, same size as the source.
+// rim:   rim thickness as a share of the 512px sticker (0.03 is ~15px).
+export function makeSticker(image, mask, srcW, srcH, opts = {}) {
+  const rimShare = opts.rim ?? 0.034;
+  const box = bbox(mask, srcW, srcH);
+  if (!box) throw new Error("empty_mask");
+
+  // The subject, cut out at source resolution, so the scaling below is a
+  // downscale and stays sharp.
+  const cut = canvas2d(box.w, box.h);
+  const cctx = cut.getContext("2d", { willReadFrequently: true });
+  cctx.drawImage(image, box.x, box.y, box.w, box.h, 0, 0, box.w, box.h);
+  const cutData = cctx.getImageData(0, 0, box.w, box.h);
+  for (let y = 0; y < box.h; y++) {
+    for (let x = 0; x < box.w; x++) {
+      const m = mask[(y + box.y) * srcW + (x + box.x)];
+      cutData.data[(y * box.w + x) * 4 + 3] = Math.round(Math.min(1, Math.max(0, m)) * 255);
+    }
+  }
+  cctx.putImageData(cutData, 0, 0);
+
+  const S = STICKER_SIZE;
+  const rimPx = rimShare > 0 ? Math.max(6, Math.round(S * rimShare)) : 0;
+  const shadowPx = Math.round((rimPx || 10) * 1.5);
+  const dy = Math.round((rimPx || 10) * 0.55);
+  const pad = rimPx + shadowPx + dy + 2;
+
+  const scale = (S - 2 * pad) / Math.max(box.w, box.h);
+  let outW = Math.round(box.w * scale) + 2 * pad;
+  let outH = Math.round(box.h * scale) + 2 * pad;
+  // Telegram wants one side to be exactly 512, the other 512 or less.
+  if (outW >= outH) { outH = Math.min(S, Math.round(outH * (S / outW))); outW = S; }
+  else { outW = Math.min(S, Math.round(outW * (S / outH))); outH = S; }
+
+  const out = canvas2d(outW, outH);
+  const ctx = out.getContext("2d", { willReadFrequently: true });
+  ctx.imageSmoothingQuality = "high";
+
+  const dw = outW - 2 * pad, dh = outH - 2 * pad;
+  const subject = canvas2d(outW, outH);
+  const sctx = subject.getContext("2d", { willReadFrequently: true });
+  sctx.imageSmoothingQuality = "high";
+  sctx.drawImage(cut, 0, 0, box.w, box.h, pad, pad, dw, dh);
+
+  // Binary silhouette of the scaled subject, then its distance field.
+  const sData = sctx.getImageData(0, 0, outW, outH).data;
+  const inside = new Uint8Array(outW * outH);
+  for (let i = 0, n = outW * outH; i < n; i++) inside[i] = sData[i * 4 + 3] >= 128 ? 1 : 0;
+  const dist = distanceField(inside, outW, outH);
+
+  // Rim and shadow, written straight into one RGBA buffer. The shadow reads the
+  // same distance field a few pixels higher up, which drops it below the rim.
+  const base = ctx.createImageData(outW, outH);
+  const px = base.data;
+  const shadowMax = 0.42;   // reads on a light chat background without going muddy
+  for (let y = 0; y < outH; y++) {
+    const row = y * outW;
+    const sRow = Math.max(0, y - dy) * outW;
+    for (let x = 0; x < outW; x++) {
+      const i = row + x;
+      const rimA = Math.min(1, Math.max(0, rimPx + 0.5 - dist[i]));
+      let shA = 0;
+      if (rimA < 1) {
+        const ds = dist[sRow + x];
+        const t = Math.min(1, Math.max(0, (rimPx + shadowPx - ds) / shadowPx));
+        shA = t * t * shadowMax * (1 - rimA);
+      }
+      const a = rimA + shA;
+      if (a <= 0) continue;
+      const o = i * 4;
+      const white = rimA / a;            // shadow is black, so only the rim adds light
+      px[o] = px[o + 1] = px[o + 2] = Math.round(255 * white);
+      px[o + 3] = Math.round(Math.min(1, a) * 255);
+    }
+  }
+  ctx.putImageData(base, 0, 0);
+  ctx.drawImage(subject, 0, 0);
+
+  return { canvas: out, width: outW, height: outH };
+}
+
+// Encodes the sticker, preferring WebP and falling back to PNG where the
+// browser cannot encode WebP. Telegram accepts both, up to 512 KB.
+export async function encodeSticker(canvas, limit = 480 * 1024) {
+  const tryType = async (type, q) =>
+    new Promise((resolve) => canvas.toBlob((b) => resolve(b && b.type === type ? b : null), type, q));
+
+  for (const q of [0.92, 0.85, 0.75, 0.6]) {
+    const b = await tryType("image/webp", q);
+    if (b && b.size <= limit) return b;
+    if (b && q === 0.6) return b;
+  }
+  const png = await tryType("image/png");
+  if (png) return png;
+  throw new Error("encode_failed");
+}
