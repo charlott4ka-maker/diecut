@@ -58,6 +58,47 @@ export function distanceField(inside, w, h) {
   return out;
 }
 
+// A pixel on the soft edge of the mask is half transparent but still carries
+// the colour it had in the photo, background and all. Laid over the white rim
+// that shows up as a dark seam around the subject. Pushing the subject's own
+// colour outward past the edge removes it: the alpha ramp is untouched, so the
+// edge stays soft, but what it blends is the subject rather than the backdrop.
+function bleedColour(img, w, h, passes = 5) {
+  const d = img.data;
+  let known = new Uint8Array(w * h);
+  for (let i = 0; i < w * h; i++) known[i] = d[i * 4 + 3] >= 250 ? 1 : 0;
+
+  for (let p = 0; p < passes; p++) {
+    const next = known.slice();
+    let filled = 0;
+    for (let y = 0; y < h; y++) {
+      for (let x = 0; x < w; x++) {
+        const i = y * w + x;
+        if (known[i]) continue;
+        let r = 0, g = 0, b = 0, n = 0;
+        if (x > 0 && known[i - 1]) { const o = (i - 1) * 4; r += d[o]; g += d[o + 1]; b += d[o + 2]; n++; }
+        if (x < w - 1 && known[i + 1]) { const o = (i + 1) * 4; r += d[o]; g += d[o + 1]; b += d[o + 2]; n++; }
+        if (y > 0 && known[i - w]) { const o = (i - w) * 4; r += d[o]; g += d[o + 1]; b += d[o + 2]; n++; }
+        if (y < h - 1 && known[i + w]) { const o = (i + w) * 4; r += d[o]; g += d[o + 1]; b += d[o + 2]; n++; }
+        if (!n) continue;
+        const o = i * 4;
+        d[o] = (r / n) | 0; d[o + 1] = (g / n) | 0; d[o + 2] = (b / n) | 0;
+        next[i] = 1; filled++;
+      }
+    }
+    known = next;
+    if (!filled) break;
+  }
+}
+
+// The model works at 320px, so its edge arrives as a wide blur once it is
+// scaled up. This narrows the ramp without turning it into a hard, jagged
+// cut: fully in stays in, fully out stays out, the middle gets steeper.
+const smoothstep = (lo, hi, v) => {
+  const t = Math.min(1, Math.max(0, (v - lo) / (hi - lo)));
+  return t * t * (3 - 2 * t);
+};
+
 const canvas2d = (w, h) => {
   const c = document.createElement("canvas");
   c.width = w; c.height = h;
@@ -104,9 +145,15 @@ export function makeSticker(image, mask, srcW, srcH, opts = {}) {
   for (let y = 0; y < box.h; y++) {
     for (let x = 0; x < box.w; x++) {
       const m = mask[(y + box.y) * srcW + (x + box.x)];
-      cutData.data[(y * box.w + x) * 4 + 3] = Math.round(Math.min(1, Math.max(0, m)) * 255);
+      const o = (y * box.w + x) * 4;
+      // Multiplied by whatever transparency the photo already had. A PNG or a
+      // sticker arrives with transparent pixels whose colour is black, and the
+      // mask runs a little wider than the subject, so overwriting the alpha
+      // outright ringed the subject in opaque black.
+      cutData.data[o + 3] = Math.round(smoothstep(0.35, 0.65, m) * cutData.data[o + 3]);
     }
   }
+  bleedColour(cutData, box.w, box.h);
   cctx.putImageData(cutData, 0, 0);
 
   const S = STICKER_SIZE;

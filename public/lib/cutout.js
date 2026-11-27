@@ -42,6 +42,26 @@ export function loadModel(onProgress) {
   return sessionPromise;
 }
 
+// The transparency a picture already carries, as a mask, or null when it is
+// opaque. A sticker or a cut-out PNG is already the answer, so there is no
+// point asking the model and no way its guess would be better.
+export function ownAlpha(image, srcW, srcH, minShare = 0.02) {
+  const c = document.createElement("canvas");
+  c.width = srcW; c.height = srcH;
+  const ctx = c.getContext("2d", { willReadFrequently: true });
+  ctx.drawImage(image, 0, 0);
+  const d = ctx.getImageData(0, 0, srcW, srcH).data;
+  const n = srcW * srcH;
+  let clear = 0;
+  const mask = new Float32Array(n);
+  for (let i = 0; i < n; i++) {
+    const a = d[i * 4 + 3];
+    mask[i] = a / 255;
+    if (a < 250) clear++;
+  }
+  return clear / n >= minShare ? mask : null;
+}
+
 // Returns a Float32Array of srcW*srcH alpha values in 0..1.
 export async function cutout(image, srcW, srcH) {
   const session = await loadModel();
@@ -50,6 +70,11 @@ export async function cutout(image, srcW, srcH) {
   small.width = SIZE; small.height = SIZE;
   const sctx = small.getContext("2d", { willReadFrequently: true });
   sctx.imageSmoothingQuality = "high";
+  // On white, not on the canvas default of transparent black: a picture that
+  // carries its own transparency would otherwise reach the model as a subject
+  // sitting on black, and black is exactly what it reads as foreground.
+  sctx.fillStyle = "#FFFFFF";
+  sctx.fillRect(0, 0, SIZE, SIZE);
   sctx.drawImage(image, 0, 0, srcW, srcH, 0, 0, SIZE, SIZE);
   const rgba = sctx.getImageData(0, 0, SIZE, SIZE).data;
 

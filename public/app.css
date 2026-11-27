@@ -72,9 +72,10 @@ h2 { font-size: 20px; font-weight: 700; margin: 0; }
 /* The logo itself: a sticker, which is what the bot makes. Its own white rim
    is in the file, so only a shadow is added to lift it off the page. */
 .hero-art {
+  /* No drop shadow: the artwork carries its own white rim, and a shadow cast
+     from a soft alpha edge reads as a ring rather than as depth. */
   width: 128px; height: auto;
   margin-bottom: 4px;
-  filter: drop-shadow(0 6px 14px rgba(0, 0, 0, .5));
 }
 
 .footer { display: flex; flex-direction: column; gap: 8px; flex: 0 0 auto; }

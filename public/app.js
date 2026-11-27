@@ -1,4 +1,4 @@
-import { cutout, loadModel } from "/lib/cutout.js";
+import { cutout, loadModel, ownAlpha } from "/lib/cutout.js";
 import { makeSticker, encodeSticker } from "/lib/diecut.js";
 import { findPieces, tinyPieces, maskWithout, keptCount } from "/lib/pieces.js";
 
@@ -243,11 +243,16 @@ async function start(blob) {
   try {
     working(L.loading, 0.02);
     source = await toBitmap(blob);
-    await loadModel((p) => working(L.loading, p * 0.9));
-    working(L.cutting, 0.95);
-    // Let the browser paint the progress bar before the CPU work begins.
-    await new Promise((r) => setTimeout(r, 30));
-    mask = await cutout(source, source.width, source.height);
+
+    // A picture that is already cut out needs no model and no waiting.
+    mask = ownAlpha(source, source.width, source.height);
+    if (!mask) {
+      await loadModel((p) => working(L.loading, p * 0.9));
+      working(L.cutting, 0.95);
+      // Let the browser paint the progress bar before the CPU work begins.
+      await new Promise((r) => setTimeout(r, 30));
+      mask = await cutout(source, source.width, source.height);
+    }
     // Labelled low, not at 0.5: a piece has to own its soft edge, or removing
     // it leaves the fringe behind as a ghost outline and keeps stretching the
     // crop around nothing.
