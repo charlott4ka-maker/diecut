@@ -1,5 +1,6 @@
 import { cutout, loadModel } from "/lib/cutout.js";
 import { makeSticker, encodeSticker } from "/lib/diecut.js";
+import { findPieces, tinyPieces, maskWithout, keptCount } from "/lib/pieces.js";
 
 // --- Telegram --------------------------------------------------------------
 const tg = window.Telegram?.WebApp || null;
@@ -7,33 +8,36 @@ const initData = tg?.initData || "";
 
 const COPY = {
   uk: {
-    title: "Наклейка з фото", sub: "Виріжу фон, додам білий кант і м'яку тінь.",
+    title: "Наклейка з фото", sub: "Виріжу тло, додам білу обводку і м'яку тінь.",
     pick: "Вибрати фото", loading: "Готую редактор", cutting: "Вирізаю фон",
     save: "Додати в наклейки", again: "Інше фото", more: "Ще наклейку",
     done: "Готово", doneSub: "Наклейка вже у твоєму паку.", openPack: "Відкрити пак",
-    rim: ["Немає", "Тонкий", "Середній", "Товстий"],
+    rim: ["Немає", "Тонка", "Середня", "Товста"],
+    shadow: "Тінь", tapHint: "Торкнись зайвого шматка, щоб прибрати", reset: "Повернути все",
     errEmpty: "Не знайшов, що вирізати. Спробуй фото, де об'єкт видно чіткіше.",
     errSave: "Не вийшло додати наклейку. Спробуй ще раз.",
     errPhoto: "Не вдалося відкрити фото.",
     moreEmoji: "Показати все", allEmoji: "Емодзі",
   },
   ru: {
-    title: "Стикер из фото", sub: "Вырежу фон, добавлю белый кант и мягкую тень.",
+    title: "Стикер из фото", sub: "Вырежу фон, добавлю белую обводку и мягкую тень.",
     pick: "Выбрать фото", loading: "Готовлю редактор", cutting: "Вырезаю фон",
     save: "Добавить в стикеры", again: "Другое фото", more: "Ещё стикер",
     done: "Готово", doneSub: "Стикер уже в твоём паке.", openPack: "Открыть пак",
-    rim: ["Нет", "Тонкий", "Средний", "Толстый"],
+    rim: ["Нет", "Тонкая", "Средняя", "Толстая"],
+    shadow: "Тень", tapHint: "Нажми на лишний кусок, чтобы убрать", reset: "Вернуть всё",
     errEmpty: "Не нашёл, что вырезать. Попробуй фото, где объект видно чётче.",
     errSave: "Не получилось добавить стикер. Попробуй ещё раз.",
     errPhoto: "Не удалось открыть фото.",
     moreEmoji: "Показать все", allEmoji: "Эмодзи",
   },
   en: {
-    title: "Sticker from a photo", sub: "Background out, white die-cut rim, soft shadow.",
+    title: "Sticker from a photo", sub: "Background out, white outline, soft shadow.",
     pick: "Pick a photo", loading: "Getting the editor ready", cutting: "Cutting the background",
     save: "Add to my stickers", again: "Another photo", more: "One more",
     done: "Done", doneSub: "The sticker is in your pack.", openPack: "Open the pack",
     rim: ["None", "Thin", "Medium", "Thick"],
+    shadow: "Shadow", tapHint: "Tap any extra piece to remove it", reset: "Bring it all back",
     errEmpty: "Found nothing to cut out. Try a photo where the subject stands out.",
     errSave: "Could not add the sticker. Please try again.",
     errPhoto: "Could not open that photo.",
@@ -77,11 +81,15 @@ const ALL_EMOJI = [
 ];
 let emoji = EMOJI[0];
 let rim = 0.034;
+let shadow = true;
 
 // --- state -----------------------------------------------------------------
 let source = null;        // ImageBitmap of the photo, already size capped
 let mask = null;          // Float32Array alpha, same size as source
-let sticker = null;       // { canvas, width, height }
+let pieces = null;        // { labels, sizes } of the connected pieces of the mask
+let dropped = new Set();  // pieces currently removed
+let autoDropped = new Set();   // what the noise filter dropped on its own
+let sticker = null;       // { canvas, width, height, placed }
 let packLink = null;
 
 // --- wiring ----------------------------------------------------------------
@@ -97,6 +105,8 @@ function applyCopy() {
   $("open-pack").textContent = L.openPack;
   $("t-more-emoji").textContent = L.moreEmoji;
   $("sheet-title").textContent = L.allEmoji;
+  $("t-shadow").textContent = L.shadow;
+  $("reset").textContent = L.reset;
   document.querySelectorAll(".seg").forEach((b, i) => { b.textContent = L.rim[i]; });
 }
 
@@ -164,6 +174,39 @@ document.querySelectorAll(".seg").forEach((b) => {
   });
 });
 
+$("shadow").addEventListener("click", () => {
+  shadow = !shadow;
+  $("shadow").setAttribute("aria-pressed", String(shadow));
+  tap();
+  draw();
+});
+
+// A tap on the preview removes the piece under it, which is how an extra thing
+// the cutout picked up next to the subject gets taken off.
+$("preview").addEventListener("click", (e) => {
+  if (!pieces || !sticker) return;
+  const c = $("preview");
+  const r = c.getBoundingClientRect();
+  const cx = (e.clientX - r.left) * (c.width / r.width);
+  const cy = (e.clientY - r.top) * (c.height / r.height);
+  const { box, pad, dw, dh } = sticker.placed;
+  const sx = Math.round(box.x + (cx - pad) * (box.w / dw));
+  const sy = Math.round(box.y + (cy - pad) * (box.h / dh));
+  if (sx < 0 || sy < 0 || sx >= source.width || sy >= source.height) return;
+  const id = pieces.labels[sy * source.width + sx];
+  if (!id || dropped.has(id)) return;
+  if (keptCount(pieces.sizes, dropped) <= 1) return;   // never leave an empty sticker
+  dropped.add(id);
+  tap();
+  draw();
+});
+
+$("reset").addEventListener("click", () => {
+  dropped = new Set(autoDropped);
+  tap();
+  draw();
+});
+
 $("pick").addEventListener("click", () => $("file").click());
 $("again").addEventListener("click", () => $("file").click());
 $("more").addEventListener("click", () => { show("start"); $("file").click(); });
@@ -205,6 +248,12 @@ async function start(blob) {
     // Let the browser paint the progress bar before the CPU work begins.
     await new Promise((r) => setTimeout(r, 30));
     mask = await cutout(source, source.width, source.height);
+    // Labelled low, not at 0.5: a piece has to own its soft edge, or removing
+    // it leaves the fringe behind as a ghost outline and keeps stretching the
+    // crop around nothing.
+    pieces = findPieces(mask, source.width, source.height, 0.08);
+    autoDropped = tinyPieces(pieces.sizes); // specks go without being asked about
+    dropped = new Set(autoDropped);
     draw();
     show("result");
     haptic("success");
@@ -218,12 +267,19 @@ async function start(blob) {
 function draw() {
   if (!source || !mask) return;
   try {
-    sticker = makeSticker(source, mask, source.width, source.height, { rim });
+    const used = maskWithout(mask, pieces.labels, dropped);
+    sticker = makeSticker(source, used, source.width, source.height, { rim, shadow });
     for (const id of ["preview", "done-preview"]) {
       const c = $(id);
       c.width = sticker.width; c.height = sticker.height;
       c.getContext("2d").drawImage(sticker.canvas, 0, 0);
     }
+    // The hint only earns its line while there is more than one piece to tap.
+    const many = keptCount(pieces.sizes, dropped) > 1;
+    const removedByHand = dropped.size > autoDropped.size;
+    $("hint").hidden = !many && !removedByHand;
+    $("hint-text").textContent = many ? L.tapHint : "";
+    $("reset").hidden = !removedByHand;
   } catch (e) {
     console.error(e);
     toast(L.errEmpty, true);
@@ -266,7 +322,8 @@ async function save() {
 
 // Used by the end to end test to render every rim setting without clicking.
 window.__src = () => source;
-window.__probe = (r) => makeSticker(source, mask, source.width, source.height, { rim: r });
+window.__probe = (r, sh = true) => makeSticker(source, maskWithout(mask, pieces.labels, dropped), source.width, source.height, { rim: r, shadow: sh });
+window.__pieces = () => ({ sizes: [...pieces.sizes], dropped: [...dropped] });
 
 // --- boot ------------------------------------------------------------------
 applyCopy();

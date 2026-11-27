@@ -11,9 +11,13 @@
   --raised: #353C49;
   --text: #FFFFFF;          /* 17.8:1 on --bg */
   --hint: #A8B0BF;          /* 7.3:1 on --card, 8.2:1 on --bg */
-  --accent: #0A5FBF;        /* 6.2:1 with white, label is 20px/700 large text */
-  --accent-bright: #2B90FF; /* marks and fills only, never behind text */
-  --on-accent: #FFFFFF;
+  /* The logo orange. White on it is only 3.1:1, so the button label is the
+     page colour instead: 5.7:1, which clears AAA for large text, and the
+     label is 20px/700. Nothing smaller is ever put on orange. */
+  --accent: #FF5A1F;
+  --accent-deep: #D8410E;   /* the star inside the logo */
+  --accent-bright: #FF5A1F; /* marks and fills only, never behind text */
+  --on-accent: #15181D;
   --line: rgba(255, 255, 255, .14);
   --h-lg: 52px;
   --h-sm: 40px;
@@ -217,3 +221,45 @@ h2 { font-size: 20px; font-weight: 700; margin: 0; }
   cursor: pointer;
 }
 .all-emoji button.is-on { background: var(--raised); box-shadow: inset 0 0 0 2px var(--accent-bright); }
+
+/* Switch, for the one setting that is simply on or off. */
+.sw {
+  width: 44px; height: 26px;
+  border-radius: 13px;
+  background: var(--raised);
+  position: relative;
+  flex: 0 0 auto;
+  transition: background .15s ease;
+}
+.sw::after {
+  content: "";
+  position: absolute; top: 3px; left: 3px;
+  width: 20px; height: 20px;
+  border-radius: 50%;
+  background: #FFFFFF;
+  transition: transform .15s ease;
+}
+.rowbtn[aria-pressed="true"] .sw { background: var(--accent-bright); }
+.rowbtn[aria-pressed="true"] .sw::after { transform: translateX(18px); }
+
+/* The line under the preview that explains tapping a stray piece away. */
+.hint {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  margin-top: -12px;              /* sits with the preview, not with the controls */
+  color: var(--hint);
+  font-size: 13px; font-weight: 500;
+  min-height: 20px;
+}
+.hint[hidden] { display: none; }
+.link {
+  /* White rather than orange: orange on the page colour is 5.7:1, fine for the
+     20px button label but short of AAA at 13px. The underline carries the
+     "this is an action" job instead of the colour. */
+  border: 0; background: transparent;
+  color: var(--text);
+  font: inherit; font-size: 13px; font-weight: 600;
+  text-decoration: underline; text-underline-offset: 3px;
+  cursor: pointer; padding: 0;
+  flex: 0 0 auto;
+}
+.link[hidden] { display: none; }

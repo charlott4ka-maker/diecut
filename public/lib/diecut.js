@@ -84,11 +84,14 @@ function bbox(mask, w, h, t = 0.4) {
 
 export const STICKER_SIZE = 512;
 
-// image: an ImageBitmap / HTMLImageElement / canvas of the source photo.
-// mask:  Float32Array of width*height values in 0..1, same size as the source.
-// rim:   rim thickness as a share of the 512px sticker (0.03 is ~15px).
+// image:  an ImageBitmap / HTMLImageElement / canvas of the source photo.
+// mask:   Float32Array of width*height values in 0..1, same size as the source.
+// rim:    rim thickness as a share of the 512px sticker (0.03 is ~15px).
+// shadow: false drops the shadow, and with it the margin it needed, so the
+//         subject itself comes out bigger inside the same 512px.
 export function makeSticker(image, mask, srcW, srcH, opts = {}) {
   const rimShare = opts.rim ?? 0.034;
+  const wantShadow = opts.shadow !== false;
   const box = bbox(mask, srcW, srcH);
   if (!box) throw new Error("empty_mask");
 
@@ -108,8 +111,8 @@ export function makeSticker(image, mask, srcW, srcH, opts = {}) {
 
   const S = STICKER_SIZE;
   const rimPx = rimShare > 0 ? Math.max(6, Math.round(S * rimShare)) : 0;
-  const shadowPx = Math.round((rimPx || 10) * 1.5);
-  const dy = Math.round((rimPx || 10) * 0.55);
+  const shadowPx = wantShadow ? Math.round((rimPx || 10) * 1.5) : 0;
+  const dy = wantShadow ? Math.round((rimPx || 10) * 0.55) : 0;
   const pad = rimPx + shadowPx + dy + 2;
 
   const scale = (S - 2 * pad) / Math.max(box.w, box.h);
@@ -139,7 +142,7 @@ export function makeSticker(image, mask, srcW, srcH, opts = {}) {
   // same distance field a few pixels higher up, which drops it below the rim.
   const base = ctx.createImageData(outW, outH);
   const px = base.data;
-  const shadowMax = 0.42;   // reads on a light chat background without going muddy
+  const shadowMax = wantShadow ? 0.42 : 0;   // reads on a light chat background without going muddy
   for (let y = 0; y < outH; y++) {
     const row = y * outW;
     const sRow = Math.max(0, y - dy) * outW;
@@ -147,7 +150,7 @@ export function makeSticker(image, mask, srcW, srcH, opts = {}) {
       const i = row + x;
       const rimA = Math.min(1, Math.max(0, rimPx + 0.5 - dist[i]));
       let shA = 0;
-      if (rimA < 1) {
+      if (shadowMax > 0 && rimA < 1) {
         const ds = dist[sRow + x];
         const t = Math.min(1, Math.max(0, (rimPx + shadowPx - ds) / shadowPx));
         shA = t * t * shadowMax * (1 - rimA);
@@ -163,7 +166,9 @@ export function makeSticker(image, mask, srcW, srcH, opts = {}) {
   ctx.putImageData(base, 0, 0);
   ctx.drawImage(subject, 0, 0);
 
-  return { canvas: out, width: outW, height: outH };
+  // placed: how the source crop sits on the sticker, so a tap on the preview
+  // can be mapped back to a pixel of the original photo.
+  return { canvas: out, width: outW, height: outH, placed: { box, pad, dw, dh } };
 }
 
 // Encodes the sticker, preferring WebP and falling back to PNG where the

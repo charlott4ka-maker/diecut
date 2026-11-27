@@ -8,7 +8,7 @@ import { packInfo } from "./sticker.js";
 
 const T = {
   uk: {
-    hi: "Привіт! Надішли фото, і я зроблю з нього наклейку: виріжу фон, додам білий кант і тінь.\n\nНаклейка одразу ляже у твій власний пак.",
+    hi: "Привіт! Надішли фото, і я зроблю з нього наклейку: виріжу тло, додам білу обводку і тінь.\n\nНаклейка одразу ляже у твій власний пак.",
     open: "Відкрити редактор",
     menu: "Наліпка",
     photo: "Готово, відкривай редактор 👇",
@@ -16,7 +16,7 @@ const T = {
     pack: "Мій пак",
   },
   ru: {
-    hi: "Привет! Пришли фото, и я сделаю из него наклейку: вырежу фон, добавлю белый кант и тень.\n\nНаклейка сразу ляжет в твой собственный пак.",
+    hi: "Привет! Пришли фото, и я сделаю из него наклейку: вырежу фон, добавлю белую обводку и тень.\n\nНаклейка сразу ляжет в твой собственный пак.",
     open: "Открыть редактор",
     menu: "Стикер",
     photo: "Готово, открывай редактор 👇",
@@ -24,7 +24,7 @@ const T = {
     pack: "Мой пак",
   },
   en: {
-    hi: "Hi! Send me a photo and I'll turn it into a sticker: background cut out, white die-cut rim, soft shadow.\n\nIt goes straight into your own pack.",
+    hi: "Hi! Send me a photo and I'll turn it into a sticker: background cut out, white outline, soft shadow.\n\nIt goes straight into your own pack.",
     open: "Open the editor",
     menu: "Sticker",
     photo: "Done, open the editor 👇",
