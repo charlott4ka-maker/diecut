@@ -20,7 +20,7 @@ const COPY = {
     errPhoto: "Не вдалося відкрити фото.",
     moreEmoji: "Показати все", allEmoji: "Емодзі",
     packRow: "Пак", packSheet: "Куди додати", packAuto: "Мій пак",
-    packNew: "Назва нового паку", packCreate: "Створити пак", packNewPrefix: "Новий",
+    packNew: "Назва нового паку", packCreate: "Створити пак", packNewSection: "Новий пак", packNewPrefix: "Новий",
     errPack: "Не вийшло додати в цей пак. Обери інший.",
   },
   ru: {
@@ -36,7 +36,7 @@ const COPY = {
     errPhoto: "Не удалось открыть фото.",
     moreEmoji: "Показать все", allEmoji: "Эмодзи",
     packRow: "Пак", packSheet: "Куда добавить", packAuto: "Мой пак",
-    packNew: "Название нового пака", packCreate: "Создать пак", packNewPrefix: "Новый",
+    packNew: "Название нового пака", packCreate: "Создать пак", packNewSection: "Новый пак", packNewPrefix: "Новый",
     errPack: "Не получилось добавить в этот пак. Выбери другой.",
   },
   en: {
@@ -52,7 +52,7 @@ const COPY = {
     errPhoto: "Could not open that photo.",
     moreEmoji: "Show all", allEmoji: "Emoji",
     packRow: "Pack", packSheet: "Where it goes", packAuto: "My pack",
-    packNew: "Name for a new pack", packCreate: "Create the pack", packNewPrefix: "New",
+    packNew: "Name for a new pack", packCreate: "Create the pack", packNewSection: "New pack", packNewPrefix: "New",
     errPack: "Could not add it to that pack. Pick another one.",
   },
 };
@@ -124,6 +124,7 @@ function applyCopy() {
   $("pack-sheet-title").textContent = L.packSheet;
   $("pack-name").placeholder = L.packNew;
   $("pack-create").textContent = L.packCreate;
+  $("t-newpack").textContent = L.packNewSection;
   paintPackRow();
   $("reset").textContent = L.reset;
   document.querySelectorAll(".seg").forEach((b, i) => { b.textContent = L.rim[i]; });

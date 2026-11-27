@@ -53,17 +53,19 @@
         <span class="sw" aria-hidden="true"></span>
       </button>
 
+      <div class="group">
       <div id="emoji" class="row emoji" role="group" aria-label="emoji"></div>
+      <button id="more-emoji" class="linkrow" type="button">
+        <span id="t-more-emoji">Показать все</span>
+        <svg class="chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg>
+      </button>
+      </div>
+
       <button id="pack-row" class="rowbtn" type="button">
         <span id="t-pack-row">Пак</span>
         <span class="rowbtn-end"><span id="pack-value" class="muted"></span>
           <svg class="chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg>
         </span>
-      </button>
-
-      <button id="more-emoji" class="rowbtn" type="button">
-        <span id="t-more-emoji">Показать все</span>
-        <svg class="chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg>
       </button>
     </div>
 
@@ -115,6 +117,7 @@
     </div>
     <div id="pack-list" class="pack-list"></div>
     <div class="newpack">
+      <span id="t-newpack" class="section">Новый пак</span>
       <input id="pack-name" class="field" type="text" maxlength="64" placeholder="Название нового пака">
       <button id="pack-create" class="btn btn-primary" type="button">Создать пак</button>
     </div>

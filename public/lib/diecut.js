@@ -91,18 +91,52 @@ function bleedColour(img, w, h, passes = 5) {
   }
 }
 
-// Where the mask stops counting as the subject. The model works at 320px, so
-// its edge arrives as a wide blur once it is scaled up, and it leans generous:
-// on a sticker with a drop shadow it reaches into the shadow. Cutting high
-// takes that back. Measured on a round sticker whose true radius with its rim
-// is 322px, the fitted radius came out 326 at 0.35-0.65 and 322 at 0.7-0.95,
-// with the deviation from a circle falling from 3.01px to 1.02px.
-const ALPHA_LO = 0.7, ALPHA_HI = 0.95;
+// Where the mask stops counting as the subject. Measured on a round sticker
+// whose true radius with its rim is 322px, the fitted radius and the deviation
+// from a circle went 326 / 3.01px at 0.35-0.65, 324 / 1.58px at 0.5-0.8, and
+// 322 / 1.02px at 0.7-0.95.
+//
+// Cutting as high as 0.7 looked best on that sticker and was wrong: on a dim
+// photograph the model is less sure across a jumper or a table top, and those
+// patches dropped out as holes in the middle of the person. The two mistakes
+// are not equal, a hole in somebody is far worse than a few pixels of a drop
+// shadow, so the cut sits at the safer end and the holes are filled besides.
+const ALPHA_LO = 0.5, ALPHA_HI = 0.8;
 
 const smoothstep = (lo, hi, v) => {
   const t = Math.min(1, Math.max(0, (v - lo) / (hi - lo)));
   return t * t * (3 - 2 * t);
 };
+
+// Cutting high keeps a sticker's drop shadow out of the subject, but inside
+// the subject it punches holes wherever the model is less sure: the texture of
+// a jumper, a patch of shadow, a reflection on a table. A hole is a gap that
+// the outside cannot reach, so flood filling the outside from the border finds
+// them all, and whatever the flood never reached belongs to the subject.
+function fillHoles(alpha, w, h, t = 0.5) {
+  const outside = new Uint8Array(w * h);
+  const stack = new Int32Array(w * h);
+  let top = 0;
+  const push = (i) => { if (!outside[i] && alpha[i] < t) { outside[i] = 1; stack[top++] = i; } };
+
+  for (let x = 0; x < w; x++) { push(x); push((h - 1) * w + x); }
+  for (let y = 0; y < h; y++) { push(y * w); push(y * w + w - 1); }
+
+  while (top > 0) {
+    const i = stack[--top];
+    const x = i % w, y = (i / w) | 0;
+    if (x > 0) push(i - 1);
+    if (x < w - 1) push(i + 1);
+    if (y > 0) push(i - w);
+    if (y < h - 1) push(i + w);
+  }
+
+  let filled = 0;
+  for (let i = 0; i < w * h; i++) {
+    if (alpha[i] < t && !outside[i]) { alpha[i] = 1; filled++; }
+  }
+  return filled;
+}
 
 const canvas2d = (w, h) => {
   const c = document.createElement("canvas");
@@ -142,6 +176,8 @@ export function makeSticker(image, mask, srcW, srcH, opts = {}) {
   // The cut is decided once, so the crop and the drawn alpha agree.
   const alpha = new Float32Array(srcW * srcH);
   for (let i = 0; i < alpha.length; i++) alpha[i] = smoothstep(ALPHA_LO, ALPHA_HI, mask[i]);
+
+  fillHoles(alpha, srcW, srcH);
 
   const box = bbox(alpha, srcW, srcH, 0.5);
   if (!box) throw new Error("empty_mask");
