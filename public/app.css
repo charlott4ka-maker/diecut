@@ -195,8 +195,9 @@ h2 { font-size: 20px; font-weight: 700; margin: 0; }
 }
 @keyframes rise { from { transform: translateY(16px); opacity: .6; } to { transform: none; opacity: 1; } }
 /* The grid fades out at the bottom edge, so a cut-off row reads as "more
-   below" rather than as the end of the list. */
-.sheet-card::after {
+   below" rather than as the end of the list. Only the emoji sheet: the pack
+   sheet ends in a button, and washing that out would be wrong. */
+#sheet .sheet-card::after {
   content: "";
   position: absolute; left: 0; right: 0; bottom: 0;
   height: 40px;
@@ -270,3 +271,41 @@ h2 { font-size: 20px; font-weight: 700; margin: 0; }
   flex: 0 0 auto;
 }
 .link[hidden] { display: none; }
+
+/* The row that says where the sticker will land. */
+.rowbtn-end { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.muted {
+  color: var(--hint);
+  font-weight: 500;
+  max-width: 180px;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+
+.pack-list { display: flex; flex-direction: column; gap: 4px; overflow-y: auto; }
+.pack-list button {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  width: 100%; min-height: var(--h-lg);
+  padding: 8px 12px 8px 16px;
+  border: 0; border-radius: 14px;
+  background: var(--card); color: var(--text);
+  font: inherit; font-size: 15px; font-weight: 600;
+  text-align: left; cursor: pointer;
+}
+.pack-list button.is-on { box-shadow: inset 0 0 0 2px var(--accent-bright); }
+/* A pack at Telegram's limit of 120 cannot take another sticker, so it reads
+   as unavailable rather than looking like every other row. */
+.pack-list button.is-full { opacity: .45; cursor: default; }
+.pack-list .name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pack-list .count { color: var(--hint); font-weight: 500; font-size: 14px; flex: 0 0 auto; }
+
+.newpack { display: flex; flex-direction: column; gap: 8px; padding-top: 16px; }
+.field {
+  height: var(--h-lg);
+  padding: 0 16px;
+  border: 0; border-radius: var(--r);
+  background: var(--card); color: var(--text);
+  font: inherit; font-size: 16px; font-weight: 500;
+  width: 100%;
+}
+.field::placeholder { color: var(--hint); }
+.field:focus { outline: 2px solid var(--accent-bright); outline-offset: -2px; }

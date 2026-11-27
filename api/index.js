@@ -1,6 +1,6 @@
 import { TOKEN, tg, ensureWebhook, webhookSecret, verifyInitData, unsignFileId } from "../server/telegram.js";
 import { handleUpdate } from "../server/bot.js";
-import { addSticker, packInfo } from "../server/sticker.js";
+import { addSticker, packInfo, listPacks } from "../server/sticker.js";
 
 const MAX_STICKER_BYTES = 512 * 1024;   // Telegram's limit for a static sticker file
 
@@ -80,6 +80,13 @@ export default async function handler(req, res) {
       return json(res, 200, await packInfo(u.id));
     }
 
+    // The packs this person owns, so the editor can offer a choice.
+    if (route === "packs") {
+      const u = user(req);
+      if (!u) return refuse(res, 401, "auth", "packs");
+      return json(res, 200, { packs: await listPacks(u.id) });
+    }
+
     // --- Add the finished sticker to the user's pack ----------------------
     if (route === "sticker") {
       if (req.method !== "POST") return json(res, 405, { error: "method" });
@@ -92,7 +99,14 @@ export default async function handler(req, res) {
       const isPng = webp.toString("latin1", 1, 4) === "PNG";
       if (!isWebp && !isPng) return refuse(res, 400, "format", "neither webp nor png");
 
-      const out = await addSticker({ userId: u.id, userName: u.name, lang: u.lang, image: webp, png: isPng, emoji: String(body.emoji || "⭐").slice(0, 8) });
+      // Either an existing pack of theirs, or a title for a new one.
+      const target = body.pack ? { name: String(body.pack).slice(0, 64) }
+        : body.title ? { title: String(body.title).slice(0, 64) }
+        : null;
+      const out = await addSticker({
+        userId: u.id, userName: u.name, lang: u.lang,
+        image: webp, png: isPng, emoji: String(body.emoji || "⭐").slice(0, 8), target,
+      });
 
       // Send the sticker into the chat so it is one tap away right now. The
       // file id comes back with the add, so the set is not read a second time.

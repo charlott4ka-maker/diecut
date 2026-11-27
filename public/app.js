@@ -19,6 +19,9 @@ const COPY = {
     errSave: "Не вийшло додати наклейку. Спробуй ще раз.",
     errPhoto: "Не вдалося відкрити фото.",
     moreEmoji: "Показати все", allEmoji: "Емодзі",
+    packRow: "Пак", packSheet: "Куди додати", packAuto: "Мій пак",
+    packNew: "Назва нового паку", packCreate: "Створити пак", packNewPrefix: "Новий",
+    errPack: "Не вийшло додати в цей пак. Обери інший.",
   },
   ru: {
     title: "Стикер из фото", sub: "Вырежу фон, добавлю белую обводку и мягкую тень.",
@@ -32,6 +35,9 @@ const COPY = {
     errSave: "Не получилось добавить стикер. Попробуй ещё раз.",
     errPhoto: "Не удалось открыть фото.",
     moreEmoji: "Показать все", allEmoji: "Эмодзи",
+    packRow: "Пак", packSheet: "Куда добавить", packAuto: "Мой пак",
+    packNew: "Название нового пака", packCreate: "Создать пак", packNewPrefix: "Новый",
+    errPack: "Не получилось добавить в этот пак. Выбери другой.",
   },
   en: {
     title: "Sticker from a photo", sub: "Background out, white outline, soft shadow.",
@@ -45,6 +51,9 @@ const COPY = {
     errSave: "Could not add the sticker. Please try again.",
     errPhoto: "Could not open that photo.",
     moreEmoji: "Show all", allEmoji: "Emoji",
+    packRow: "Pack", packSheet: "Where it goes", packAuto: "My pack",
+    packNew: "Name for a new pack", packCreate: "Create the pack", packNewPrefix: "New",
+    errPack: "Could not add it to that pack. Pick another one.",
   },
 };
 const code = (tg?.initDataUnsafe?.user?.language_code || navigator.language || "en").toLowerCase();
@@ -94,6 +103,8 @@ let dropped = new Set();  // pieces currently removed
 let autoDropped = new Set();   // what the noise filter dropped on its own
 let sticker = null;       // { canvas, width, height, placed }
 let packLink = null;
+let packs = [];                       // the packs this person already owns
+let target = { mode: "auto" };        // auto | existing (name, title) | new (title)
 
 // --- wiring ----------------------------------------------------------------
 function applyCopy() {
@@ -109,6 +120,11 @@ function applyCopy() {
   $("t-more-emoji").textContent = L.moreEmoji;
   $("sheet-title").textContent = L.allEmoji;
   $("t-shadow").textContent = L.shadow;
+  $("t-pack-row").textContent = L.packRow;
+  $("pack-sheet-title").textContent = L.packSheet;
+  $("pack-name").placeholder = L.packNew;
+  $("pack-create").textContent = L.packCreate;
+  paintPackRow();
   $("reset").textContent = L.reset;
   document.querySelectorAll(".seg").forEach((b, i) => { b.textContent = L.rim[i]; });
 }
@@ -128,6 +144,64 @@ function buildEmoji() {
     box.appendChild(b);
   }
 }
+
+// --- which pack the sticker goes into -------------------------------------
+const packLabel = () =>
+  target.mode === "existing" ? target.title
+  : target.mode === "new" ? `${L.packNewPrefix}: ${target.title}`
+  : L.packAuto;
+
+function paintPackRow() { $("pack-value").textContent = packLabel(); }
+
+function buildPackList() {
+  const box = $("pack-list");
+  box.innerHTML = "";
+  for (const p of packs) {
+    const b = document.createElement("button");
+    b.type = "button";
+    b.disabled = false;
+    b.innerHTML = `<span class="name"></span><span class="count"></span>`;
+    b.querySelector(".name").textContent = p.title;
+    b.querySelector(".count").textContent = p.full ? "120 / 120" : String(p.count);
+    if (p.full) b.classList.add("is-full");
+    if (target.mode === "existing" && target.name === p.name) b.classList.add("is-on");
+    b.addEventListener("click", () => {
+      if (p.full) return;              // a full pack cannot take another sticker
+      target = { mode: "existing", name: p.name, title: p.title };
+      paintPackRow();
+      closePackSheet();
+    });
+    box.appendChild(b);
+  }
+}
+
+async function openPackSheet() {
+  tap();
+  $("pack-sheet").hidden = false;
+  try { tg?.BackButton?.show(); } catch {}
+  try {
+    const r = await fetch("/api/packs", { headers: { "X-Init-Data": initData } });
+    if (r.ok) packs = (await r.json()).packs || [];
+  } catch {}
+  buildPackList();
+}
+
+function closePackSheet() {
+  $("pack-sheet").hidden = true;
+  try { tg?.BackButton?.hide(); } catch {}
+}
+
+$("pack-row").addEventListener("click", openPackSheet);
+$("pack-sheet").querySelectorAll("[data-close-pack]").forEach((el) => el.addEventListener("click", closePackSheet));
+$("pack-create").addEventListener("click", () => {
+  const title = $("pack-name").value.trim();
+  if (!title) { $("pack-name").focus(); return; }
+  target = { mode: "new", title };
+  $("pack-name").value = "";
+  paintPackRow();
+  tap();
+  closePackSheet();
+});
 
 function pickEmoji(e) {
   emoji = e;
@@ -164,8 +238,12 @@ function closeSheet() {
 
 $("more-emoji").addEventListener("click", openSheet);
 $("sheet").querySelectorAll("[data-close]").forEach((el) => el.addEventListener("click", closeSheet));
-document.addEventListener("keydown", (e) => { if (e.key === "Escape" && !$("sheet").hidden) closeSheet(); });
-try { tg?.BackButton?.onClick(closeSheet); } catch {}
+document.addEventListener("keydown", (e) => {
+  if (e.key !== "Escape") return;
+  if (!$("sheet").hidden) closeSheet();
+  if (!$("pack-sheet").hidden) closePackSheet();
+});
+try { tg?.BackButton?.onClick(() => { closeSheet(); closePackSheet(); }); } catch {}
 
 document.querySelectorAll(".seg").forEach((b) => {
   b.addEventListener("click", () => {
@@ -312,10 +390,19 @@ async function save() {
     const res = await fetch("/api/sticker", {
       method: "POST",
       headers: { "Content-Type": "application/json", "X-Init-Data": initData },
-      body: JSON.stringify({ image: await toBase64(blob), emoji }),
+      body: JSON.stringify({
+        image: await toBase64(blob), emoji,
+        ...(target.mode === "existing" ? { pack: target.name } : {}),
+        ...(target.mode === "new" ? { title: target.title } : {}),
+      }),
     });
     const out = await res.json();
     if (!res.ok) throw new Error(out.error || "save");
+    // Once it has gone somewhere, keep going there: a second sticker almost
+    // always belongs with the first.
+    target = { mode: "existing", name: out.name, title: out.title || packLabel() };
+    packs = [];
+    paintPackRow();
     packLink = out.link;
     $("done-title").textContent = out.duplicate ? L.dupe : L.done;
     $("done-sub").textContent = out.duplicate ? L.dupeSub : L.doneSub;
@@ -324,7 +411,7 @@ async function save() {
   } catch (e) {
     console.error(e);
     haptic("error");
-    toast(L.errSave, true);
+    toast(/pack/i.test(String(e.message)) ? L.errPack : L.errSave, true);
   } finally {
     btn.textContent = label;
   }

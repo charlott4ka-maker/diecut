@@ -30,6 +30,35 @@ const TITLE = {
 
 const notFound = (r) => /not found|STICKERSET_INVALID|STICKERSET_NOT_MODIFIED/i.test(r?.description || "");
 
+// Every pack this user owns through the bot. Names are handed out in order,
+// so the scan stops after two misses in a row rather than asking ten times.
+export async function listPacks(userId) {
+  const username = await botUsername();
+  const packs = [];
+  let misses = 0;
+  for (let i = 0; i < MAX_PACKS && misses < 2; i++) {
+    const name = packName(userId, i, username);
+    const set = await tg("getStickerSet", { name });
+    if (!set?.ok) { misses++; continue; }
+    misses = 0;
+    const list = set.result.stickers || [];
+    packs.push({
+      name, title: set.result.title, count: list.length,
+      full: list.length >= MAX_PER_PACK,
+      link: `https://t.me/addstickers/${name}`,
+    });
+  }
+  return packs;
+}
+
+// The short name of a pack is public and global, so it is checked against the
+// pattern this user's packs are named with. Nobody adds to anyone else's.
+export async function ownsPack(userId, name) {
+  const username = await botUsername();
+  for (let i = 0; i < MAX_PACKS; i++) if (packName(userId, i, username) === name) return true;
+  return false;
+}
+
 // Adds one static sticker to the user's pack, creating the pack when needed.
 // Returns { name, link, created, count, duplicate, fileId }.
 //
@@ -37,7 +66,7 @@ const notFound = (r) => /not found|STICKERSET_INVALID|STICKERSET_NOT_MODIFIED/i.
 // a file the pack already holds: addStickerToSet answers ok and nothing is
 // added. The set is read back afterwards so that case can be told apart and
 // named, instead of showing a success that did not happen.
-export async function addSticker({ userId, userName, lang = "en", image, png = false, emoji }) {
+export async function addSticker({ userId, userName, lang = "en", image, png = false, emoji, target = null }) {
   const username = await botUsername();
   const emojiList = [emoji || "⭐"];
 
@@ -47,13 +76,25 @@ export async function addSticker({ userId, userName, lang = "en", image, png = f
   if (!up?.ok) throw new Error("upload failed: " + (up?.description || ""));
   const fileId = up.result.file_id;
 
+  // Where it goes: a pack the person picked, a new one they named, or simply
+  // the first of theirs with room left.
+  let only = null, newTitle = null;
+  if (target?.name) {
+    if (!(await ownsPack(userId, target.name))) throw new Error("not your pack");
+    only = target.name;
+  } else if (target?.title) {
+    newTitle = String(target.title).trim().slice(0, 64);
+  }
+
   for (let i = 0; i < MAX_PACKS; i++) {
     const name = packName(userId, i, username);
+    if (only && name !== only) continue;
     const set = await tg("getStickerSet", { name });
 
     if (!set?.ok) {
       if (!notFound(set)) throw new Error("getStickerSet failed: " + (set?.description || ""));
-      const title = (TITLE[lang] || TITLE.en)(userName, i).slice(0, 64);
+      if (only) throw new Error("pack is gone");
+      const title = (newTitle || (TITLE[lang] || TITLE.en)(userName, i)).slice(0, 64);
       const made = await tg("createNewStickerSet", {
         user_id: userId, name, title,
         stickers: [{ sticker: fileId, format: "static", emoji_list: emojiList }],
@@ -62,14 +103,19 @@ export async function addSticker({ userId, userName, lang = "en", image, png = f
       const fresh = await tg("getStickerSet", { name });
       const list = fresh?.result?.stickers || [];
       return {
-        name, link: `https://t.me/addstickers/${name}`, created: true,
+        name, title, link: `https://t.me/addstickers/${name}`, created: true,
         count: list.length || 1, duplicate: false,
         fileId: list.length ? list[list.length - 1].file_id : null,
       };
     }
 
     const count = (set.result.stickers || []).length;
-    if (count >= MAX_PER_PACK) continue;
+    if (count >= MAX_PER_PACK) {
+      if (only) throw new Error("pack is full");
+      continue;
+    }
+    // A new pack was asked for, so walk past the ones that already exist.
+    if (newTitle) continue;
 
     const added = await tg("addStickerToSet", {
       user_id: userId, name,
@@ -80,7 +126,7 @@ export async function addSticker({ userId, userName, lang = "en", image, png = f
     const after = await tg("getStickerSet", { name });
     const list = after?.result?.stickers || [];
     return {
-      name, link: `https://t.me/addstickers/${name}`, created: false,
+      name, title: set.result.title, link: `https://t.me/addstickers/${name}`, created: false,
       count: list.length || count + 1,
       duplicate: list.length === count,
       fileId: list.length ? list[list.length - 1].file_id : null,

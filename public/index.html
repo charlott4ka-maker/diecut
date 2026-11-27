@@ -54,6 +54,13 @@
       </button>
 
       <div id="emoji" class="row emoji" role="group" aria-label="emoji"></div>
+      <button id="pack-row" class="rowbtn" type="button">
+        <span id="t-pack-row">Пак</span>
+        <span class="rowbtn-end"><span id="pack-value" class="muted"></span>
+          <svg class="chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg>
+        </span>
+      </button>
+
       <button id="more-emoji" class="rowbtn" type="button">
         <span id="t-more-emoji">Показать все</span>
         <svg class="chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg>
@@ -92,6 +99,25 @@
       </button>
     </div>
     <div id="all-emoji" class="all-emoji"></div>
+  </div>
+</div>
+
+<!-- which pack the sticker goes into -->
+<div id="pack-sheet" class="sheet" hidden>
+  <div class="sheet-back" data-close-pack></div>
+  <div class="sheet-card" role="dialog" aria-modal="true" aria-labelledby="pack-sheet-title">
+    <div class="grip" aria-hidden="true"></div>
+    <div class="sheet-head">
+      <h2 id="pack-sheet-title">Куда добавить</h2>
+      <button class="x" type="button" data-close-pack aria-label="Close">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg>
+      </button>
+    </div>
+    <div id="pack-list" class="pack-list"></div>
+    <div class="newpack">
+      <input id="pack-name" class="field" type="text" maxlength="64" placeholder="Название нового пака">
+      <button id="pack-create" class="btn btn-primary" type="button">Создать пак</button>
+    </div>
   </div>
 </div>
 
