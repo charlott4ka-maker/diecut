@@ -11,13 +11,15 @@
   --raised: #353C49;
   --text: #FFFFFF;          /* 17.8:1 on --bg */
   --hint: #A8B0BF;          /* 7.3:1 on --card, 8.2:1 on --bg */
-  /* The logo orange. White on it is only 3.1:1, so the button label is the
-     page colour instead: 5.7:1, which clears AAA for large text, and the
-     label is 20px/700. Nothing smaller is ever put on orange. */
+  /* The logo orange, with a white label on it as asked. That pair is 3.1:1,
+     under the 4.5:1 the rest of this file holds to, so nothing smaller than
+     the 20px/700 button label is ever set on orange. Deepening the fill to
+     #C2410C would take white to 5.2:1 if the standard matters more than the
+     exact logo colour. */
   --accent: #FF5A1F;
   --accent-deep: #D8410E;   /* the star inside the logo */
   --accent-bright: #FF5A1F; /* marks and fills only, never behind text */
-  --on-accent: #15181D;
+  --on-accent: #FFFFFF;
   --line: rgba(255, 255, 255, .14);
   --h-lg: 52px;
   --h-sm: 40px;
