@@ -20,7 +20,8 @@
       <p id="t-sub" class="sub">Вырежу фон, добавлю белый кант и мягкую тень.</p>
     </div>
     <div class="footer">
-      <button id="pick" class="btn btn-primary" type="button">Выбрать фото</button>
+      <button id="pick" class="btn btn-primary" type="button">Вырезать объект</button>
+      <button id="pick-shape" class="btn btn-ghost" type="button">Фото целиком</button>
     </div>
   </section>
 
@@ -45,6 +46,12 @@
     </div>
 
     <div class="controls">
+      <div id="shape-seg" class="row" role="group" aria-label="shape" hidden>
+        <button class="seg is-on" data-shape="round" type="button">Скругление</button>
+        <button class="seg" data-shape="circle" type="button">Круг</button>
+        <button class="seg" data-shape="square" type="button">Квадрат</button>
+      </div>
+
       <div id="rim-seg" class="row" role="group" aria-label="rim">
         <button class="seg" data-rim="0" type="button">Нет</button>
         <button class="seg is-on" data-rim="0.022" type="button">Тонкая</button>

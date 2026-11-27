@@ -380,3 +380,6 @@ h2 { font-size: 20px; font-weight: 700; margin: 0; }
 
 .sheet-actions { display: flex; flex-direction: column; gap: 8px; padding-top: 16px; }
 #text-sheet .field { margin-bottom: 8px; }
+
+/* display:flex on .row would otherwise beat the hidden attribute. */
+#shape-seg[hidden] { display: none; }

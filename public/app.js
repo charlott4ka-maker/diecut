@@ -1,6 +1,7 @@
 import { cutout, loadModel, ownAlpha } from "/lib/cutout.js";
 import { makeSticker, encodeSticker } from "/lib/diecut.js";
 import { findPieces, tinyPieces, maskWithout, keptCount } from "/lib/pieces.js";
+import { shapeMask } from "/lib/shape.js";
 
 // --- Telegram --------------------------------------------------------------
 const tg = window.Telegram?.WebApp || null;
@@ -25,6 +26,8 @@ const COPY = {
     fix: "Прибрати зайве", textRow: "Текст", textSheet: "Текст", textNone: "Немає",
     textPlace: "Підпис на наліпці", textDone: "Готово", textClear: "Прибрати текст",
     pos: ["Знизу", "Зверху"], color: "Колір обводки",
+    pickCut: "Вирізати обʼєкт", pickShape: "Фото цілком",
+    shapes: ["Заокруглення", "Коло", "Квадрат"],
   },
   ru: {
     title: "Стикер из фото", sub: "Вырежу фон, добавлю белую обводку и мягкую тень.",
@@ -44,6 +47,8 @@ const COPY = {
     fix: "Убрать лишнее", textRow: "Текст", textSheet: "Текст", textNone: "Нет",
     textPlace: "Подпись на стикере", textDone: "Готово", textClear: "Убрать текст",
     pos: ["Снизу", "Сверху"], color: "Цвет обводки",
+    pickCut: "Вырезать объект", pickShape: "Фото целиком",
+    shapes: ["Скругление", "Круг", "Квадрат"],
   },
   en: {
     title: "Sticker from a photo", sub: "Background out, white outline, soft shadow.",
@@ -63,6 +68,8 @@ const COPY = {
     fix: "Remove extras", textRow: "Text", textSheet: "Text", textNone: "None",
     textPlace: "Caption on the sticker", textDone: "Done", textClear: "Remove the text",
     pos: ["Bottom", "Top"], color: "Rim colour",
+    pickCut: "Cut the subject out", pickShape: "The whole photo",
+    shapes: ["Rounded", "Circle", "Square"],
   },
 };
 const code = (tg?.initDataUnsafe?.user?.language_code || navigator.language || "en").toLowerCase();
@@ -113,6 +120,8 @@ const RIM_COLORS = [
   [43, 144, 255], [50, 215, 75], [255, 214, 10], [178, 107, 255],
 ];
 let rimColor = RIM_COLORS[0];
+let mode = "cut";                     // cut the subject out, or shape the whole photo
+let shape = "round";
 
 // --- state -----------------------------------------------------------------
 let source = null;        // ImageBitmap of the photo, already size capped
@@ -129,7 +138,8 @@ let target = { mode: "auto" };        // auto | existing (name, title) | new (ti
 function applyCopy() {
   $("t-title").textContent = L.title;
   $("t-sub").textContent = L.sub;
-  $("pick").textContent = L.pick;
+  $("pick").textContent = L.pickCut;
+  $("pick-shape").textContent = L.pickShape;
   $("save").textContent = L.save;
   $("again").textContent = L.again;
   $("more").textContent = L.more;
@@ -145,6 +155,7 @@ function applyCopy() {
   $("pack-create").textContent = L.packCreate;
   $("t-newpack").textContent = L.packNewSection;
   $("fix-text").textContent = L.fix;
+  document.querySelectorAll("#shape-seg .seg").forEach((b, i) => { b.textContent = L.shapes[i]; });
   $("t-text-row").textContent = L.textRow;
   $("text-sheet-title").textContent = L.textSheet;
   $("text-input").placeholder = L.textPlace;
@@ -222,6 +233,7 @@ function buildPackList() {
       if (p.full) return;              // a full pack cannot take another sticker
       target = { mode: "existing", name: p.name, title: p.title };
       $("fix-text").textContent = L.fix;
+  document.querySelectorAll("#shape-seg .seg").forEach((b, i) => { b.textContent = L.shapes[i]; });
   $("t-text-row").textContent = L.textRow;
   $("text-sheet-title").textContent = L.textSheet;
   $("text-input").placeholder = L.textPlace;
@@ -310,6 +322,7 @@ $("pack-create").addEventListener("click", () => {
   target = { mode: "new", title };
   $("pack-name").value = "";
   $("fix-text").textContent = L.fix;
+  document.querySelectorAll("#shape-seg .seg").forEach((b, i) => { b.textContent = L.shapes[i]; });
   $("t-text-row").textContent = L.textRow;
   $("text-sheet-title").textContent = L.textSheet;
   $("text-input").placeholder = L.textPlace;
@@ -408,8 +421,30 @@ $("reset").addEventListener("click", () => {
   draw();
 });
 
-$("pick").addEventListener("click", () => $("file").click());
+const choose = (m) => { mode = m; $("file").click(); };
+$("pick").addEventListener("click", () => choose("cut"));
+$("pick-shape").addEventListener("click", () => choose("shape"));
 $("again").addEventListener("click", () => $("file").click());
+
+document.querySelectorAll("#shape-seg .seg").forEach((b) => {
+  b.addEventListener("click", () => {
+    shape = b.dataset.shape;
+    document.querySelectorAll("#shape-seg .seg").forEach((x) => x.classList.remove("is-on"));
+    b.classList.add("is-on");
+    tap();
+    remask();
+    draw();
+  });
+});
+
+// In this mode the shape is the mask, so changing it rebuilds the mask.
+function remask() {
+  if (mode !== "shape" || !source) return;
+  mask = shapeMask(source.width, source.height, shape);
+  pieces = findPieces(mask, source.width, source.height, 0.08);
+  autoDropped = new Set();
+  dropped = new Set();
+}
 $("more").addEventListener("click", () => { show("start"); $("file").click(); });
 $("file").addEventListener("change", (e) => {
   const f = e.target.files?.[0];
@@ -445,8 +480,11 @@ async function start(blob) {
     working(L.loading, 0.02);
     source = await toBitmap(blob);
 
-    // A picture that is already cut out needs no model and no waiting.
-    mask = ownAlpha(source, source.width, source.height);
+    // Shaping the whole photo needs no model at all; a picture that is already
+    // cut out does not need one either.
+    mask = mode === "shape"
+      ? shapeMask(source.width, source.height, shape)
+      : ownAlpha(source, source.width, source.height);
     if (!mask) {
       await loadModel((p) => working(L.loading, p * 0.9));
       working(L.cutting, 0.95);
@@ -474,7 +512,8 @@ function draw() {
   if (!source || !mask) return;
   try {
     const used = maskWithout(mask, pieces.labels, dropped);
-    sticker = makeSticker(source, used, source.width, source.height, { rim, shadow, rimColor, text: caption, textPos: capPos });
+    sticker = makeSticker(source, used, source.width, source.height,
+      { rim, shadow, rimColor, text: caption, textPos: capPos, raw: mode === "shape" });
     for (const id of ["preview", "done-preview"]) {
       const c = $(id);
       c.width = sticker.width; c.height = sticker.height;
@@ -484,7 +523,8 @@ function draw() {
     const many = keptCount(pieces.sizes, dropped) > 1;
     const removedByHand = dropped.size > autoDropped.size;
     $("hint").hidden = !many && !removedByHand;
-    $("fix").hidden = !many;
+    $("fix").hidden = !many || mode === "shape";
+    $("shape-seg").hidden = mode !== "shape";
     if (!many && picking) {
       picking = false;
       $("fix").setAttribute("aria-pressed", "false");
@@ -530,6 +570,7 @@ async function save() {
     target = { mode: "existing", name: out.name, title: out.title || packLabel() };
     packs = [];
     $("fix-text").textContent = L.fix;
+  document.querySelectorAll("#shape-seg .seg").forEach((b, i) => { b.textContent = L.shapes[i]; });
   $("t-text-row").textContent = L.textRow;
   $("text-sheet-title").textContent = L.textSheet;
   $("text-input").placeholder = L.textPlace;

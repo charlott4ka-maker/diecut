@@ -176,11 +176,16 @@ export function makeSticker(image, mask, srcW, srcH, opts = {}) {
   const wantShadow = opts.shadow !== false;
   const [rimR, rimG, rimB] = opts.rimColor || [255, 255, 255];
 
-  // The cut is decided once, so the crop and the drawn alpha agree.
+  // The cut is decided once, so the crop and the drawn alpha agree. A mask that
+  // is already exact, a drawn shape or a picture's own transparency, is taken
+  // as it is: steepening it would only chew at edges that are already right.
   const alpha = new Float32Array(srcW * srcH);
-  for (let i = 0; i < alpha.length; i++) alpha[i] = smoothstep(ALPHA_LO, ALPHA_HI, mask[i]);
-
-  fillHoles(alpha, srcW, srcH);
+  if (opts.raw) {
+    for (let i = 0; i < alpha.length; i++) alpha[i] = Math.min(1, Math.max(0, mask[i]));
+  } else {
+    for (let i = 0; i < alpha.length; i++) alpha[i] = smoothstep(ALPHA_LO, ALPHA_HI, mask[i]);
+    fillHoles(alpha, srcW, srcH);
+  }
 
   const box = bbox(alpha, srcW, srcH, 0.5);
   if (!box) throw new Error("empty_mask");
