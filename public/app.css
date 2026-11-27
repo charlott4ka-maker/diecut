@@ -17,7 +17,6 @@
      #C2410C would take white to 5.2:1 if the standard matters more than the
      exact logo colour. */
   --accent: #FF5A1F;
-  --accent-deep: #D8410E;   /* the star inside the logo */
   --accent-bright: #FF5A1F; /* marks and fills only, never behind text */
   --on-accent: #FFFFFF;
   --line: rgba(255, 255, 255, .14);
@@ -70,8 +69,13 @@ h2 { font-size: 20px; font-weight: 700; margin: 0; }
 
 /* The subject of the hero: a square that reads as a sticker before any photo
    has been picked. */
-/* A die-cut sticker, so the screen shows what the bot makes. */
-.hero-art { width: 112px; height: 112px; margin-bottom: 4px; overflow: visible; }
+/* The logo itself: a sticker, which is what the bot makes. Its own white rim
+   is in the file, so only a shadow is added to lift it off the page. */
+.hero-art {
+  width: 128px; height: auto;
+  margin-bottom: 4px;
+  filter: drop-shadow(0 6px 14px rgba(0, 0, 0, .5));
+}
 
 .footer { display: flex; flex-direction: column; gap: 8px; flex: 0 0 auto; }
 
