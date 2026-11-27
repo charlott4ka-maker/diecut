@@ -1,7 +1,7 @@
 import { cutout, loadModel, ownAlpha } from "/lib/cutout.js";
 import { makeSticker, encodeSticker } from "/lib/diecut.js";
 import { findPieces, tinyPieces, maskWithout, keptCount } from "/lib/pieces.js";
-import { shapeMask } from "/lib/shape.js";
+import { shapeMask, rotate90 } from "/lib/shape.js";
 
 // --- Telegram --------------------------------------------------------------
 const tg = window.Telegram?.WebApp || null;
@@ -26,7 +26,7 @@ const COPY = {
     fix: "Прибрати зайве", textRow: "Текст", textSheet: "Текст", textNone: "Немає",
     textPlace: "Підпис на наліпці", textDone: "Готово", textClear: "Прибрати текст",
     pos: ["Знизу", "Зверху"], color: "Колір обводки",
-    pickCut: "Вирізати обʼєкт", pickShape: "Фото цілком",
+    pickCut: "Прибрати тло", pickShape: "Залишити тло",
     shapes: ["Заокруглення", "Коло", "Квадрат"],
   },
   ru: {
@@ -47,7 +47,7 @@ const COPY = {
     fix: "Убрать лишнее", textRow: "Текст", textSheet: "Текст", textNone: "Нет",
     textPlace: "Подпись на стикере", textDone: "Готово", textClear: "Убрать текст",
     pos: ["Снизу", "Сверху"], color: "Цвет обводки",
-    pickCut: "Вырезать объект", pickShape: "Фото целиком",
+    pickCut: "Убрать фон", pickShape: "Оставить фон",
     shapes: ["Скругление", "Круг", "Квадрат"],
   },
   en: {
@@ -68,7 +68,7 @@ const COPY = {
     fix: "Remove extras", textRow: "Text", textSheet: "Text", textNone: "None",
     textPlace: "Caption on the sticker", textDone: "Done", textClear: "Remove the text",
     pos: ["Bottom", "Top"], color: "Rim colour",
-    pickCut: "Cut the subject out", pickShape: "The whole photo",
+    pickCut: "Remove the background", pickShape: "Keep the background",
     shapes: ["Rounded", "Circle", "Square"],
   },
 };
@@ -312,6 +312,20 @@ $("fix").addEventListener("click", () => {
   $("fix").setAttribute("aria-pressed", String(picking));
   $("preview").parentElement.classList.toggle("is-picking", picking);
   tap();
+});
+
+// A quarter turn of the photo. The mask turns with it, so nothing has to be
+// worked out again.
+$("rotate").addEventListener("click", () => {
+  if (!source || !mask) return;
+  const turned = rotate90(source, source.width, source.height, mode === "shape" ? null : mask);
+  source = turned.image;
+  mask = mode === "shape" ? shapeMask(turned.width, turned.height, shape) : turned.mask;
+  pieces = findPieces(mask, turned.width, turned.height, 0.08);
+  autoDropped = mode === "shape" ? new Set() : tinyPieces(pieces.sizes);
+  dropped = new Set(autoDropped);
+  tap();
+  draw();
 });
 
 $("pack-row").addEventListener("click", openPackSheet);
