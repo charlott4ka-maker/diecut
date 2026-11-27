@@ -23,11 +23,11 @@ const COPY = {
     packRow: "Пак", packSheet: "Куди додати", packAuto: "Мій пак",
     packNew: "Назва нового паку", packCreate: "Створити пак", packNewSection: "Новий пак", packNewPrefix: "Новий",
     errPack: "Не вийшло додати в цей пак. Обери інший.",
-    fix: "Прибрати зайве", textRow: "Текст", textSheet: "Текст", textNone: "Немає",
-    textPlace: "Підпис на наліпці", textDone: "Готово", textClear: "Прибрати текст",
+    fix: "Прибрати зайве", textPlace: "Підпис на наліпці",
     pos: ["Знизу", "Зверху"], color: "Колір обводки",
     pickCut: "Прибрати тло", pickShape: "Залишити тло",
     shapes: ["Заокруглення", "Коло", "Квадрат"],
+    tabs: ["Вигляд", "Текст", "Емодзі"],
   },
   ru: {
     title: "Стикер из фото", sub: "Вырежу фон, добавлю белую обводку и мягкую тень.",
@@ -44,11 +44,11 @@ const COPY = {
     packRow: "Пак", packSheet: "Куда добавить", packAuto: "Мой пак",
     packNew: "Название нового пака", packCreate: "Создать пак", packNewSection: "Новый пак", packNewPrefix: "Новый",
     errPack: "Не получилось добавить в этот пак. Выбери другой.",
-    fix: "Убрать лишнее", textRow: "Текст", textSheet: "Текст", textNone: "Нет",
-    textPlace: "Подпись на стикере", textDone: "Готово", textClear: "Убрать текст",
+    fix: "Убрать лишнее", textPlace: "Подпись на стикере",
     pos: ["Снизу", "Сверху"], color: "Цвет обводки",
     pickCut: "Убрать фон", pickShape: "Оставить фон",
     shapes: ["Скругление", "Круг", "Квадрат"],
+    tabs: ["Вид", "Текст", "Эмодзи"],
   },
   en: {
     title: "Sticker from a photo", sub: "Background out, white outline, soft shadow.",
@@ -65,11 +65,11 @@ const COPY = {
     packRow: "Pack", packSheet: "Where it goes", packAuto: "My pack",
     packNew: "Name for a new pack", packCreate: "Create the pack", packNewSection: "New pack", packNewPrefix: "New",
     errPack: "Could not add it to that pack. Pick another one.",
-    fix: "Remove extras", textRow: "Text", textSheet: "Text", textNone: "None",
-    textPlace: "Caption on the sticker", textDone: "Done", textClear: "Remove the text",
+    fix: "Remove extras", textPlace: "Caption on the sticker",
     pos: ["Bottom", "Top"], color: "Rim colour",
     pickCut: "Remove the background", pickShape: "Keep the background",
     shapes: ["Rounded", "Circle", "Square"],
+    tabs: ["Look", "Text", "Emoji"],
   },
 };
 const code = (tg?.initDataUnsafe?.user?.language_code || navigator.language || "en").toLowerCase();
@@ -156,13 +156,9 @@ function applyCopy() {
   $("t-newpack").textContent = L.packNewSection;
   $("fix-text").textContent = L.fix;
   document.querySelectorAll("#shape-seg .seg").forEach((b, i) => { b.textContent = L.shapes[i]; });
-  $("t-text-row").textContent = L.textRow;
-  $("text-sheet-title").textContent = L.textSheet;
   $("text-input").placeholder = L.textPlace;
-  $("text-done").textContent = L.textDone;
-  $("text-clear").textContent = L.textClear;
-  $("text-sheet").querySelectorAll("[data-pos]").forEach((b, i) => { b.textContent = L.pos[i]; });
-  paintTextRow();
+  document.querySelectorAll("#pos-seg .seg").forEach((b, i) => { b.textContent = L.pos[i]; });
+  document.querySelectorAll(".tab").forEach((b, i) => { b.textContent = L.tabs[i]; });
   paintPackRow();
   $("reset").textContent = L.reset;
   document.querySelectorAll("#rim-seg .seg").forEach((b, i) => { b.textContent = L.rim[i]; });
@@ -211,10 +207,6 @@ function buildColors() {
   });
 }
 
-function paintTextRow() {
-  $("text-value").textContent = caption || L.textNone;
-}
-
 function paintPackRow() { $("pack-value").textContent = packLabel(); }
 
 function buildPackList() {
@@ -234,13 +226,9 @@ function buildPackList() {
       target = { mode: "existing", name: p.name, title: p.title };
       $("fix-text").textContent = L.fix;
   document.querySelectorAll("#shape-seg .seg").forEach((b, i) => { b.textContent = L.shapes[i]; });
-  $("t-text-row").textContent = L.textRow;
-  $("text-sheet-title").textContent = L.textSheet;
   $("text-input").placeholder = L.textPlace;
-  $("text-done").textContent = L.textDone;
-  $("text-clear").textContent = L.textClear;
-  $("text-sheet").querySelectorAll("[data-pos]").forEach((b, i) => { b.textContent = L.pos[i]; });
-  paintTextRow();
+  document.querySelectorAll("#pos-seg .seg").forEach((b, i) => { b.textContent = L.pos[i]; });
+  document.querySelectorAll(".tab").forEach((b, i) => { b.textContent = L.tabs[i]; });
   paintPackRow();
       closePackSheet();
     });
@@ -264,49 +252,34 @@ function closePackSheet() {
   try { tg?.BackButton?.hide(); } catch {}
 }
 
-function openTextSheet() {
-  tap();
-  $("text-input").value = caption;
-  $("text-sheet").hidden = false;
-  try { tg?.BackButton?.show(); } catch {}
-  setTimeout(() => $("text-input").focus(), 50);
+const PANES = { look: "tab-look", text: "tab-text", emoji: "tab-emoji" };
+function showTab(name) {
+  for (const [key, id] of Object.entries(PANES)) $(id).hidden = key !== name;
+  document.querySelectorAll(".tab").forEach((t) => t.classList.toggle("is-on", t.dataset.tab === name));
 }
-function closeTextSheet() {
-  $("text-sheet").hidden = true;
-  try { tg?.BackButton?.hide(); } catch {}
-}
-$("text-row").addEventListener("click", openTextSheet);
-$("text-sheet").querySelectorAll("[data-close-text]").forEach((el) => el.addEventListener("click", closeTextSheet));
-$("text-sheet").querySelectorAll("[data-pos]").forEach((b) => {
+document.querySelectorAll(".tab").forEach((t) => {
+  t.addEventListener("click", () => { showTab(t.dataset.tab); tap(); });
+});
+
+// The caption is typed straight into its tab. On a phone the keyboard eats the
+// bottom of the screen, so the field is scrolled back into view on focus.
+$("text-input").addEventListener("focus", () => {
+  setTimeout(() => $("text-input").scrollIntoView({ block: "center", behavior: "smooth" }), 250);
+});
+$("text-input").addEventListener("input", () => {
+  caption = $("text-input").value.trim();
+  draw();
+});
+document.querySelectorAll("#pos-seg .seg").forEach((b) => {
   b.addEventListener("click", () => {
     capPos = b.dataset.pos;
-    $("text-sheet").querySelectorAll("[data-pos]").forEach((x) => x.classList.remove("is-on"));
+    document.querySelectorAll("#pos-seg .seg").forEach((x) => x.classList.remove("is-on"));
     b.classList.add("is-on");
     tap();
     draw();
   });
 });
-$("text-done").addEventListener("click", () => {
-  caption = $("text-input").value.trim();
-  paintTextRow();
-  closeTextSheet();
-  draw();
-});
-$("text-clear").addEventListener("click", () => {
-  caption = "";
-  $("text-input").value = "";
-  paintTextRow();
-  closeTextSheet();
-  draw();
-});
-$("text-input").addEventListener("input", () => {
-  caption = $("text-input").value.trim();
-  paintTextRow();
-  draw();
-});
 
-// Removing a stray piece is a mode now, turned on by its own control, so a tap
-// on the preview is never a surprise.
 $("fix").addEventListener("click", () => {
   picking = !picking;
   $("fix").setAttribute("aria-pressed", String(picking));
@@ -337,13 +310,9 @@ $("pack-create").addEventListener("click", () => {
   $("pack-name").value = "";
   $("fix-text").textContent = L.fix;
   document.querySelectorAll("#shape-seg .seg").forEach((b, i) => { b.textContent = L.shapes[i]; });
-  $("t-text-row").textContent = L.textRow;
-  $("text-sheet-title").textContent = L.textSheet;
   $("text-input").placeholder = L.textPlace;
-  $("text-done").textContent = L.textDone;
-  $("text-clear").textContent = L.textClear;
-  $("text-sheet").querySelectorAll("[data-pos]").forEach((b, i) => { b.textContent = L.pos[i]; });
-  paintTextRow();
+  document.querySelectorAll("#pos-seg .seg").forEach((b, i) => { b.textContent = L.pos[i]; });
+  document.querySelectorAll(".tab").forEach((b, i) => { b.textContent = L.tabs[i]; });
   paintPackRow();
   tap();
   closePackSheet();
@@ -388,9 +357,8 @@ document.addEventListener("keydown", (e) => {
   if (e.key !== "Escape") return;
   if (!$("sheet").hidden) closeSheet();
   if (!$("pack-sheet").hidden) closePackSheet();
-  if (!$("text-sheet").hidden) closeTextSheet();
 });
-try { tg?.BackButton?.onClick(() => { closeSheet(); closePackSheet(); closeTextSheet(); }); } catch {}
+try { tg?.BackButton?.onClick(() => { closeSheet(); closePackSheet(); }); } catch {}
 
 document.querySelectorAll("#rim-seg .seg").forEach((b) => {
   b.addEventListener("click", () => {
@@ -539,6 +507,7 @@ function draw() {
     $("hint").hidden = !many && !removedByHand;
     $("fix").hidden = !many || mode === "shape";
     $("shape-seg").hidden = mode !== "shape";
+    document.querySelector(".panel").classList.toggle("is-shape", mode === "shape");
     if (!many && picking) {
       picking = false;
       $("fix").setAttribute("aria-pressed", "false");
@@ -585,13 +554,9 @@ async function save() {
     packs = [];
     $("fix-text").textContent = L.fix;
   document.querySelectorAll("#shape-seg .seg").forEach((b, i) => { b.textContent = L.shapes[i]; });
-  $("t-text-row").textContent = L.textRow;
-  $("text-sheet-title").textContent = L.textSheet;
   $("text-input").placeholder = L.textPlace;
-  $("text-done").textContent = L.textDone;
-  $("text-clear").textContent = L.textClear;
-  $("text-sheet").querySelectorAll("[data-pos]").forEach((b, i) => { b.textContent = L.pos[i]; });
-  paintTextRow();
+  document.querySelectorAll("#pos-seg .seg").forEach((b, i) => { b.textContent = L.pos[i]; });
+  document.querySelectorAll(".tab").forEach((b, i) => { b.textContent = L.tabs[i]; });
   paintPackRow();
     packLink = out.link;
     $("done-title").textContent = out.duplicate ? L.dupe : L.done;

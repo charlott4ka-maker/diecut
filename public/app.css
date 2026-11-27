@@ -401,3 +401,34 @@ h2 { font-size: 20px; font-weight: 700; margin: 0; }
 }
 .round svg { width: 18px; height: 18px; }
 .round:active { transform: scale(.94); }
+
+/* The settings are three short lists behind tabs rather than one long column,
+   which gives the preview back most of the screen. The tabs are labels with an
+   underline, not pills: a pill here would read as another choice of value,
+   like the rim and the shape below it. */
+.tabs { display: flex; gap: 20px; padding: 0 4px; flex: 0 0 auto; }
+.tab {
+  position: relative;
+  height: var(--h-sm);
+  padding: 0;
+  border: 0; background: none;
+  color: var(--hint);
+  font: inherit; font-size: 15px; font-weight: 600;
+  cursor: pointer;
+}
+.tab.is-on { color: var(--text); }
+.tab.is-on::after {
+  content: "";
+  position: absolute; left: 0; right: 0; bottom: 2px;
+  height: 2px; border-radius: 1px;
+  background: var(--accent-bright);
+}
+
+/* One height for every tab, so switching never shifts the page. */
+.panel { flex: 0 0 auto; min-height: 140px; }
+/* Shaping the photo adds a row to the look tab, so the floor rises with it
+   and switching tabs still moves nothing. */
+.panel.is-shape { min-height: 184px; }
+.pane { display: flex; flex-direction: column; gap: 4px; }
+.pane[hidden] { display: none; }
+#tab-text .field { margin-bottom: 4px; }
