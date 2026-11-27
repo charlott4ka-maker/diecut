@@ -12,6 +12,7 @@ const COPY = {
     pick: "Вибрати фото", loading: "Готую редактор", cutting: "Вирізаю фон",
     save: "Додати в наклейки", again: "Інше фото", more: "Ще наклейку",
     done: "Готово", doneSub: "Наклейка вже у твоєму паку.", openPack: "Відкрити пак",
+    dupe: "Готово", dupeSub: "Така наклейка вже була в паку, нової не додав.",
     rim: ["Немає", "Тонка", "Середня", "Товста"],
     shadow: "Тінь", tapHint: "Торкнись зайвого шматка, щоб прибрати", reset: "Повернути все",
     errEmpty: "Не знайшов, що вирізати. Спробуй фото, де об'єкт видно чіткіше.",
@@ -24,6 +25,7 @@ const COPY = {
     pick: "Выбрать фото", loading: "Готовлю редактор", cutting: "Вырезаю фон",
     save: "Добавить в стикеры", again: "Другое фото", more: "Ещё стикер",
     done: "Готово", doneSub: "Стикер уже в твоём паке.", openPack: "Открыть пак",
+    dupe: "Уже есть", dupeSub: "Такой стикер уже был в паке, новый не добавил.",
     rim: ["Нет", "Тонкая", "Средняя", "Толстая"],
     shadow: "Тень", tapHint: "Нажми на лишний кусок, чтобы убрать", reset: "Вернуть всё",
     errEmpty: "Не нашёл, что вырезать. Попробуй фото, где объект видно чётче.",
@@ -36,6 +38,7 @@ const COPY = {
     pick: "Pick a photo", loading: "Getting the editor ready", cutting: "Cutting the background",
     save: "Add to my stickers", again: "Another photo", more: "One more",
     done: "Done", doneSub: "The sticker is in your pack.", openPack: "Open the pack",
+    dupe: "Already there", dupeSub: "That sticker was already in the pack, so nothing was added.",
     rim: ["None", "Thin", "Medium", "Thick"],
     shadow: "Shadow", tapHint: "Tap any extra piece to remove it", reset: "Bring it all back",
     errEmpty: "Found nothing to cut out. Try a photo where the subject stands out.",
@@ -314,7 +317,9 @@ async function save() {
     const out = await res.json();
     if (!res.ok) throw new Error(out.error || "save");
     packLink = out.link;
-    haptic("success");
+    $("done-title").textContent = out.duplicate ? L.dupe : L.done;
+    $("done-sub").textContent = out.duplicate ? L.dupeSub : L.doneSub;
+    haptic(out.duplicate ? "warning" : "success");
     show("done");
   } catch (e) {
     console.error(e);

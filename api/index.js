@@ -94,8 +94,9 @@ export default async function handler(req, res) {
 
       const out = await addSticker({ userId: u.id, userName: u.name, lang: u.lang, image: webp, png: isPng, emoji: String(body.emoji || "⭐").slice(0, 8) });
 
-      // Send the sticker into the chat so it is one tap away right now.
-      await tg("sendSticker", { chat_id: u.id, sticker: (await lastFileId(out.name)) || undefined }).catch(() => {});
+      // Send the sticker into the chat so it is one tap away right now. The
+      // file id comes back with the add, so the set is not read a second time.
+      if (out.fileId) await tg("sendSticker", { chat_id: u.id, sticker: out.fileId }).catch(() => {});
       return json(res, 200, out);
     }
 
@@ -104,11 +105,4 @@ export default async function handler(req, res) {
     console.error("api", route, e);
     return json(res, 500, { error: "server", detail: String(e.message || e).slice(0, 200) });
   }
-}
-
-// file_id of the sticker we just added, so we can echo it into the chat.
-async function lastFileId(name) {
-  const set = await tg("getStickerSet", { name });
-  const list = set?.result?.stickers || [];
-  return list.length ? list[list.length - 1].file_id : null;
 }

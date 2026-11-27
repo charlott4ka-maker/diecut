@@ -31,7 +31,12 @@ const TITLE = {
 const notFound = (r) => /not found|STICKERSET_INVALID|STICKERSET_NOT_MODIFIED/i.test(r?.description || "");
 
 // Adds one static sticker to the user's pack, creating the pack when needed.
-// Returns { name, link, created, count }.
+// Returns { name, link, created, count, duplicate, fileId }.
+//
+// Telegram does not mind two stickers sharing an emoji, but it quietly ignores
+// a file the pack already holds: addStickerToSet answers ok and nothing is
+// added. The set is read back afterwards so that case can be told apart and
+// named, instead of showing a success that did not happen.
 export async function addSticker({ userId, userName, lang = "en", image, png = false, emoji }) {
   const username = await botUsername();
   const emojiList = [emoji || "⭐"];
@@ -54,7 +59,13 @@ export async function addSticker({ userId, userName, lang = "en", image, png = f
         stickers: [{ sticker: fileId, format: "static", emoji_list: emojiList }],
       });
       if (!made?.ok) throw new Error("createNewStickerSet failed: " + (made?.description || ""));
-      return { name, link: `https://t.me/addstickers/${name}`, created: true, count: 1 };
+      const fresh = await tg("getStickerSet", { name });
+      const list = fresh?.result?.stickers || [];
+      return {
+        name, link: `https://t.me/addstickers/${name}`, created: true,
+        count: list.length || 1, duplicate: false,
+        fileId: list.length ? list[list.length - 1].file_id : null,
+      };
     }
 
     const count = (set.result.stickers || []).length;
@@ -65,7 +76,15 @@ export async function addSticker({ userId, userName, lang = "en", image, png = f
       sticker: { sticker: fileId, format: "static", emoji_list: emojiList },
     });
     if (!added?.ok) throw new Error("addStickerToSet failed: " + (added?.description || ""));
-    return { name, link: `https://t.me/addstickers/${name}`, created: false, count: count + 1 };
+
+    const after = await tg("getStickerSet", { name });
+    const list = after?.result?.stickers || [];
+    return {
+      name, link: `https://t.me/addstickers/${name}`, created: false,
+      count: list.length || count + 1,
+      duplicate: list.length === count,
+      fileId: list.length ? list[list.length - 1].file_id : null,
+    };
   }
   throw new Error("all packs full");
 }
