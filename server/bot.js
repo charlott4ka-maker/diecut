@@ -1,4 +1,4 @@
-import { tg, publicUrl, signFileId, lang } from "./telegram.js";
+import { tg, publicUrl, signFileId, lang, setMenuButton } from "./telegram.js";
 import { packInfo } from "./sticker.js";
 
 // ---------------------------------------------------------------------------
@@ -10,6 +10,7 @@ const T = {
   uk: {
     hi: "Привіт! Надішли фото, і я зроблю з нього наклейку: виріжу фон, додам білий кант і тінь.\n\nНаклейка одразу ляже у твій власний пак.",
     open: "Відкрити редактор",
+    menu: "Наліпка",
     photo: "Готово, відкривай редактор 👇",
     help: "Надішли фото, і я зроблю з нього наклейку.",
     pack: "Мій пак",
@@ -17,6 +18,7 @@ const T = {
   ru: {
     hi: "Привет! Пришли фото, и я сделаю из него наклейку: вырежу фон, добавлю белый кант и тень.\n\nНаклейка сразу ляжет в твой собственный пак.",
     open: "Открыть редактор",
+    menu: "Стикер",
     photo: "Готово, открывай редактор 👇",
     help: "Пришли фото, и я сделаю из него наклейку.",
     pack: "Мой пак",
@@ -24,6 +26,7 @@ const T = {
   en: {
     hi: "Hi! Send me a photo and I'll turn it into a sticker: background cut out, white die-cut rim, soft shadow.\n\nIt goes straight into your own pack.",
     open: "Open the editor",
+    menu: "Sticker",
     photo: "Done, open the editor 👇",
     help: "Send me a photo and I'll turn it into a sticker.",
     pack: "My pack",
@@ -61,6 +64,7 @@ export async function handleUpdate(update) {
     // Someone who already has stickers gets a way back to the pack.
     const pack = await packInfo(msg.from?.id).catch(() => ({ total: 0 }));
     if (pack.link) keyboard.inline_keyboard.push([{ text: `${t.pack} (${pack.total})`, url: pack.link }]);
+    await setMenuButton(chatId, t.menu).catch(() => {});
     await tg("sendMessage", { chat_id: chatId, text: t.hi, reply_markup: keyboard });
     return;
   }

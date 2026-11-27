@@ -51,7 +51,21 @@ export async function ensureWebhook() {
     if (info?.result?.url === url) return;
     const r = await tg("setWebhook", { url, secret_token: webhookSecret(), allowed_updates: ["message"] });
     console.log("setWebhook", url, r?.ok);
+    // The button next to the input field opens the editor. This is the
+    // fallback for every language; /start sets a translated one per chat.
+    await setMenuButton(null, "Sticker");
   } catch (e) { console.error("setWebhook failed", e.message); }
+}
+
+// Telegram takes one menu button label per chat, with no translations of its
+// own, so it is set per chat once we know the person's language.
+export async function setMenuButton(chatId, text) {
+  const base = publicUrl();
+  if (!base) return;
+  return tg("setChatMenuButton", {
+    ...(chatId ? { chat_id: chatId } : {}),
+    menu_button: { type: "web_app", text, web_app: { url: base + "/" } },
+  });
 }
 
 // --- Mini App initData -----------------------------------------------------
