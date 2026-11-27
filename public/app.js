@@ -332,6 +332,7 @@ async function save() {
 
 // Used by the end to end test to render every rim setting without clicking.
 window.__src = () => source;
+window.__mask = () => mask;
 window.__probe = (r, sh = true) => makeSticker(source, maskWithout(mask, pieces.labels, dropped), source.width, source.height, { rim: r, shadow: sh });
 window.__pieces = () => ({ sizes: [...pieces.sizes], dropped: [...dropped] });
 

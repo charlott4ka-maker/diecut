@@ -91,9 +91,14 @@ function bleedColour(img, w, h, passes = 5) {
   }
 }
 
-// The model works at 320px, so its edge arrives as a wide blur once it is
-// scaled up. This narrows the ramp without turning it into a hard, jagged
-// cut: fully in stays in, fully out stays out, the middle gets steeper.
+// Where the mask stops counting as the subject. The model works at 320px, so
+// its edge arrives as a wide blur once it is scaled up, and it leans generous:
+// on a sticker with a drop shadow it reaches into the shadow. Cutting high
+// takes that back. Measured on a round sticker whose true radius with its rim
+// is 322px, the fitted radius came out 326 at 0.35-0.65 and 322 at 0.7-0.95,
+// with the deviation from a circle falling from 3.01px to 1.02px.
+const ALPHA_LO = 0.7, ALPHA_HI = 0.95;
+
 const smoothstep = (lo, hi, v) => {
   const t = Math.min(1, Math.max(0, (v - lo) / (hi - lo)));
   return t * t * (3 - 2 * t);
@@ -133,7 +138,12 @@ export const STICKER_SIZE = 512;
 export function makeSticker(image, mask, srcW, srcH, opts = {}) {
   const rimShare = opts.rim ?? 0.034;
   const wantShadow = opts.shadow !== false;
-  const box = bbox(mask, srcW, srcH);
+
+  // The cut is decided once, so the crop and the drawn alpha agree.
+  const alpha = new Float32Array(srcW * srcH);
+  for (let i = 0; i < alpha.length; i++) alpha[i] = smoothstep(ALPHA_LO, ALPHA_HI, mask[i]);
+
+  const box = bbox(alpha, srcW, srcH, 0.5);
   if (!box) throw new Error("empty_mask");
 
   // The subject, cut out at source resolution, so the scaling below is a
@@ -144,13 +154,13 @@ export function makeSticker(image, mask, srcW, srcH, opts = {}) {
   const cutData = cctx.getImageData(0, 0, box.w, box.h);
   for (let y = 0; y < box.h; y++) {
     for (let x = 0; x < box.w; x++) {
-      const m = mask[(y + box.y) * srcW + (x + box.x)];
+      const m = alpha[(y + box.y) * srcW + (x + box.x)];
       const o = (y * box.w + x) * 4;
       // Multiplied by whatever transparency the photo already had. A PNG or a
       // sticker arrives with transparent pixels whose colour is black, and the
       // mask runs a little wider than the subject, so overwriting the alpha
       // outright ringed the subject in opaque black.
-      cutData.data[o + 3] = Math.round(smoothstep(0.35, 0.65, m) * cutData.data[o + 3]);
+      cutData.data[o + 3] = Math.round(m * cutData.data[o + 3]);
     }
   }
   bleedColour(cutData, box.w, box.h);
