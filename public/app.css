@@ -341,3 +341,42 @@ h2 { font-size: 20px; font-weight: 700; margin: 0; }
   box-shadow: inset 0 0 0 2px var(--accent-bright);
   outline: none;
 }
+
+/* Rim colour: the colour itself is the control, so the swatches are plain
+   discs rather than labelled cells. */
+.colors { gap: 4px; }
+/* display:flex on .row would otherwise beat the hidden attribute. */
+.colors[hidden] { display: none; }
+.colors button {
+  flex: 1 1 0;
+  height: var(--h-sm);
+  display: flex; align-items: center; justify-content: center;
+  border: 0; border-radius: 12px;
+  background: var(--card);
+  cursor: pointer;
+}
+.colors button i {
+  width: 22px; height: 22px;
+  border-radius: 50%;
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .22);
+}
+.colors button.is-on { box-shadow: inset 0 0 0 2px var(--accent-bright); }
+
+/* The chip that turns piece removal on. */
+.chip {
+  display: inline-flex; align-items: center; gap: 6px;
+  height: 28px;
+  padding: 0 12px 0 10px;
+  border: 0; border-radius: 14px;
+  background: var(--card); color: var(--text);
+  font: inherit; font-size: 13px; font-weight: 600;
+  cursor: pointer;
+}
+.chip svg { width: 15px; height: 15px; }
+.chip[aria-pressed="true"] { background: var(--accent); color: var(--on-accent); }
+
+/* While removal is on, the preview says so. */
+.stage.is-picking { box-shadow: inset 0 0 0 2px var(--accent-bright); }
+
+.sheet-actions { display: flex; flex-direction: column; gap: 8px; padding-top: 16px; }
+#text-sheet .field { margin-bottom: 8px; }

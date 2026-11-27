@@ -167,11 +167,14 @@ export const STICKER_SIZE = 512;
 // image:  an ImageBitmap / HTMLImageElement / canvas of the source photo.
 // mask:   Float32Array of width*height values in 0..1, same size as the source.
 // rim:    rim thickness as a share of the 512px sticker (0.03 is ~15px).
+// rimColor: the rim's colour as [r, g, b]; white by default.
+// text / textPos: a caption drawn over the sticker, "bottom" or "top".
 // shadow: false drops the shadow, and with it the margin it needed, so the
 //         subject itself comes out bigger inside the same 512px.
 export function makeSticker(image, mask, srcW, srcH, opts = {}) {
-  const rimShare = opts.rim ?? 0.034;
+  const rimShare = opts.rim ?? 0.022;
   const wantShadow = opts.shadow !== false;
+  const [rimR, rimG, rimB] = opts.rimColor || [255, 255, 255];
 
   // The cut is decided once, so the crop and the drawn alpha agree.
   const alpha = new Float32Array(srcW * srcH);
@@ -251,17 +254,70 @@ export function makeSticker(image, mask, srcW, srcH, opts = {}) {
       const a = rimA + shA;
       if (a <= 0) continue;
       const o = i * 4;
-      const white = rimA / a;            // shadow is black, so only the rim adds light
-      px[o] = px[o + 1] = px[o + 2] = Math.round(255 * white);
+      const k = rimA / a;                // the shadow is black, so only the rim adds colour
+      px[o] = Math.round(rimR * k);
+      px[o + 1] = Math.round(rimG * k);
+      px[o + 2] = Math.round(rimB * k);
       px[o + 3] = Math.round(Math.min(1, a) * 255);
     }
   }
   ctx.putImageData(base, 0, 0);
   ctx.drawImage(subject, 0, 0);
 
+  if (opts.text) drawCaption(ctx, outW, outH, opts.text, opts.textPos || "bottom");
+
   // placed: how the source crop sits on the sticker, so a tap on the preview
   // can be mapped back to a pixel of the original photo.
   return { canvas: out, width: outW, height: outH, placed: { box, pad, dw, dh } };
+}
+
+// A caption over the sticker, in the shape stickers have always used: heavy
+// white letters with a dark outline, so they hold up over a photograph. The
+// size is found by trying and shrinking, and it wraps onto a second line
+// rather than running off the edge.
+function drawCaption(ctx, w, h, raw, pos) {
+  const text = String(raw).trim().slice(0, 60);
+  if (!text) return;
+
+  const side = Math.round(w * 0.06);
+  const maxW = w - side * 2;
+  const font = (px) => `700 ${px}px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, system-ui, sans-serif`;
+
+  // Largest size at which the caption fits, on one line or two.
+  let size = Math.round(h * 0.17), lines = [text];
+  for (; size > 10; size -= 1) {
+    ctx.font = font(size);
+    if (ctx.measureText(text).width <= maxW) { lines = [text]; break; }
+    const words = text.split(/\s+/);
+    if (words.length > 1) {
+      let best = null;
+      for (let i = 1; i < words.length; i++) {
+        const a = words.slice(0, i).join(" "), b = words.slice(i).join(" ");
+        const wide = Math.max(ctx.measureText(a).width, ctx.measureText(b).width);
+        if (wide <= maxW && (!best || wide < best.wide)) best = { a, b, wide };
+      }
+      if (best) { lines = [best.a, best.b]; break; }
+    }
+  }
+
+  ctx.font = font(size);
+  ctx.textAlign = "center";
+  ctx.textBaseline = pos === "top" ? "top" : "alphabetic";
+  ctx.lineJoin = "round";
+  ctx.lineWidth = Math.max(3, Math.round(size * 0.2));
+  ctx.strokeStyle = "#101216";
+  ctx.fillStyle = "#FFFFFF";
+
+  const step = Math.round(size * 1.08);
+  const edge = Math.round(h * 0.045);
+  // From the top of the letters going down, or from the last baseline going up,
+  // so the stroke never touches the edge of the sticker either way.
+  let y = pos === "top" ? edge : h - edge - (lines.length - 1) * step;
+  for (const line of lines) {
+    ctx.strokeText(line, w / 2, y, maxW);
+    ctx.fillText(line, w / 2, y, maxW);
+    y += step;
+  }
 }
 
 // Encodes the sticker, preferring WebP and falling back to PNG where the

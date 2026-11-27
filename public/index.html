@@ -37,17 +37,22 @@
   <section id="s-result" class="screen" hidden>
     <div class="stage"><canvas id="preview"></canvas></div>
     <div id="hint" class="hint" hidden>
-      <span id="hint-text"></span>
+      <button id="fix" class="chip" type="button" aria-pressed="false">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 20H9L4 15a2 2 0 0 1 0-3l7-7a2 2 0 0 1 3 0l5 5a2 2 0 0 1 0 3l-7 7"/></svg>
+        <span id="fix-text">Убрать лишнее</span>
+      </button>
       <button id="reset" class="link" type="button" hidden>Вернуть всё</button>
     </div>
 
     <div class="controls">
-      <div class="row" role="group" aria-label="rim">
+      <div id="rim-seg" class="row" role="group" aria-label="rim">
         <button class="seg" data-rim="0" type="button">Нет</button>
-        <button class="seg" data-rim="0.022" type="button">Тонкий</button>
-        <button class="seg is-on" data-rim="0.034" type="button">Средний</button>
-        <button class="seg" data-rim="0.05" type="button">Толстый</button>
+        <button class="seg is-on" data-rim="0.022" type="button">Тонкая</button>
+        <button class="seg" data-rim="0.034" type="button">Средняя</button>
+        <button class="seg" data-rim="0.05" type="button">Толстая</button>
       </div>
+      <div id="rim-colors" class="row colors" role="group" aria-label="rim colour"></div>
+
       <button id="shadow" class="rowbtn" type="button" aria-pressed="true">
         <span id="t-shadow">Тень</span>
         <span class="sw" aria-hidden="true"></span>
@@ -60,6 +65,13 @@
         <svg class="chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg>
       </button>
       </div>
+
+      <button id="text-row" class="rowbtn" type="button">
+        <span id="t-text-row">Текст</span>
+        <span class="rowbtn-end"><span id="text-value" class="muted"></span>
+          <svg class="chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg>
+        </span>
+      </button>
 
       <button id="pack-row" class="rowbtn" type="button">
         <span id="t-pack-row">Пак</span>
@@ -101,6 +113,29 @@
       </button>
     </div>
     <div id="all-emoji" class="all-emoji"></div>
+  </div>
+</div>
+
+<!-- the caption -->
+<div id="text-sheet" class="sheet" hidden>
+  <div class="sheet-back" data-close-text></div>
+  <div class="sheet-card" role="dialog" aria-modal="true" aria-labelledby="text-sheet-title">
+    <div class="grip" aria-hidden="true"></div>
+    <div class="sheet-head">
+      <h2 id="text-sheet-title">Текст</h2>
+      <button class="x" type="button" data-close-text aria-label="Close">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg>
+      </button>
+    </div>
+    <input id="text-input" class="field" type="text" maxlength="60" placeholder="Подпись на стикере">
+    <div class="row" role="group" aria-label="position">
+      <button class="seg is-on" data-pos="bottom" type="button">Снизу</button>
+      <button class="seg" data-pos="top" type="button">Сверху</button>
+    </div>
+    <div class="sheet-actions">
+      <button id="text-done" class="btn btn-primary" type="button">Готово</button>
+      <button id="text-clear" class="btn btn-ghost" type="button">Убрать текст</button>
+    </div>
   </div>
 </div>
 

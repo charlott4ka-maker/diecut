@@ -22,6 +22,9 @@ const COPY = {
     packRow: "Пак", packSheet: "Куди додати", packAuto: "Мій пак",
     packNew: "Назва нового паку", packCreate: "Створити пак", packNewSection: "Новий пак", packNewPrefix: "Новий",
     errPack: "Не вийшло додати в цей пак. Обери інший.",
+    fix: "Прибрати зайве", textRow: "Текст", textSheet: "Текст", textNone: "Немає",
+    textPlace: "Підпис на наліпці", textDone: "Готово", textClear: "Прибрати текст",
+    pos: ["Знизу", "Зверху"], color: "Колір обводки",
   },
   ru: {
     title: "Стикер из фото", sub: "Вырежу фон, добавлю белую обводку и мягкую тень.",
@@ -38,6 +41,9 @@ const COPY = {
     packRow: "Пак", packSheet: "Куда добавить", packAuto: "Мой пак",
     packNew: "Название нового пака", packCreate: "Создать пак", packNewSection: "Новый пак", packNewPrefix: "Новый",
     errPack: "Не получилось добавить в этот пак. Выбери другой.",
+    fix: "Убрать лишнее", textRow: "Текст", textSheet: "Текст", textNone: "Нет",
+    textPlace: "Подпись на стикере", textDone: "Готово", textClear: "Убрать текст",
+    pos: ["Снизу", "Сверху"], color: "Цвет обводки",
   },
   en: {
     title: "Sticker from a photo", sub: "Background out, white outline, soft shadow.",
@@ -54,6 +60,9 @@ const COPY = {
     packRow: "Pack", packSheet: "Where it goes", packAuto: "My pack",
     packNew: "Name for a new pack", packCreate: "Create the pack", packNewSection: "New pack", packNewPrefix: "New",
     errPack: "Could not add it to that pack. Pick another one.",
+    fix: "Remove extras", textRow: "Text", textSheet: "Text", textNone: "None",
+    textPlace: "Caption on the sticker", textDone: "Done", textClear: "Remove the text",
+    pos: ["Bottom", "Top"], color: "Rim colour",
   },
 };
 const code = (tg?.initDataUnsafe?.user?.language_code || navigator.language || "en").toLowerCase();
@@ -92,8 +101,18 @@ const ALL_EMOJI = [
   "🎉", "🎁", "🎄", "🎃", "💀", "🏆", "🚀", "💡", "📷", "🎧", "💸", "💯",
 ];
 let emoji = EMOJI[0];
-let rim = 0.034;
+let rim = 0.022;
 let shadow = true;
+let picking = false;                  // tapping the preview removes a piece
+let caption = "";
+let capPos = "bottom";
+
+// White first: it is what a die-cut sticker has, and the rest are a choice.
+const RIM_COLORS = [
+  [255, 255, 255], [17, 19, 24], [255, 90, 31], [255, 59, 107],
+  [43, 144, 255], [50, 215, 75], [255, 214, 10], [178, 107, 255],
+];
+let rimColor = RIM_COLORS[0];
 
 // --- state -----------------------------------------------------------------
 let source = null;        // ImageBitmap of the photo, already size capped
@@ -125,9 +144,17 @@ function applyCopy() {
   $("pack-name").placeholder = L.packNew;
   $("pack-create").textContent = L.packCreate;
   $("t-newpack").textContent = L.packNewSection;
+  $("fix-text").textContent = L.fix;
+  $("t-text-row").textContent = L.textRow;
+  $("text-sheet-title").textContent = L.textSheet;
+  $("text-input").placeholder = L.textPlace;
+  $("text-done").textContent = L.textDone;
+  $("text-clear").textContent = L.textClear;
+  $("text-sheet").querySelectorAll("[data-pos]").forEach((b, i) => { b.textContent = L.pos[i]; });
+  paintTextRow();
   paintPackRow();
   $("reset").textContent = L.reset;
-  document.querySelectorAll(".seg").forEach((b, i) => { b.textContent = L.rim[i]; });
+  document.querySelectorAll("#rim-seg .seg").forEach((b, i) => { b.textContent = L.rim[i]; });
 }
 
 // The quick row is always twelve cells. An emoji picked in the sheet that is
@@ -152,6 +179,31 @@ const packLabel = () =>
   : target.mode === "new" ? `${L.packNewPrefix}: ${target.title}`
   : L.packAuto;
 
+function buildColors() {
+  const box = $("rim-colors");
+  box.innerHTML = "";
+  RIM_COLORS.forEach((c) => {
+    const b = document.createElement("button");
+    b.type = "button";
+    b.title = `rgb(${c.join(",")})`;
+    b.innerHTML = "<i></i>";
+    b.querySelector("i").style.background = `rgb(${c.join(",")})`;
+    if (c === rimColor) b.classList.add("is-on");
+    b.addEventListener("click", () => {
+      rimColor = c;
+      box.querySelectorAll("button").forEach((x) => x.classList.remove("is-on"));
+      b.classList.add("is-on");
+      tap();
+      draw();
+    });
+    box.appendChild(b);
+  });
+}
+
+function paintTextRow() {
+  $("text-value").textContent = caption || L.textNone;
+}
+
 function paintPackRow() { $("pack-value").textContent = packLabel(); }
 
 function buildPackList() {
@@ -169,7 +221,15 @@ function buildPackList() {
     b.addEventListener("click", () => {
       if (p.full) return;              // a full pack cannot take another sticker
       target = { mode: "existing", name: p.name, title: p.title };
-      paintPackRow();
+      $("fix-text").textContent = L.fix;
+  $("t-text-row").textContent = L.textRow;
+  $("text-sheet-title").textContent = L.textSheet;
+  $("text-input").placeholder = L.textPlace;
+  $("text-done").textContent = L.textDone;
+  $("text-clear").textContent = L.textClear;
+  $("text-sheet").querySelectorAll("[data-pos]").forEach((b, i) => { b.textContent = L.pos[i]; });
+  paintTextRow();
+  paintPackRow();
       closePackSheet();
     });
     box.appendChild(b);
@@ -192,6 +252,56 @@ function closePackSheet() {
   try { tg?.BackButton?.hide(); } catch {}
 }
 
+function openTextSheet() {
+  tap();
+  $("text-input").value = caption;
+  $("text-sheet").hidden = false;
+  try { tg?.BackButton?.show(); } catch {}
+  setTimeout(() => $("text-input").focus(), 50);
+}
+function closeTextSheet() {
+  $("text-sheet").hidden = true;
+  try { tg?.BackButton?.hide(); } catch {}
+}
+$("text-row").addEventListener("click", openTextSheet);
+$("text-sheet").querySelectorAll("[data-close-text]").forEach((el) => el.addEventListener("click", closeTextSheet));
+$("text-sheet").querySelectorAll("[data-pos]").forEach((b) => {
+  b.addEventListener("click", () => {
+    capPos = b.dataset.pos;
+    $("text-sheet").querySelectorAll("[data-pos]").forEach((x) => x.classList.remove("is-on"));
+    b.classList.add("is-on");
+    tap();
+    draw();
+  });
+});
+$("text-done").addEventListener("click", () => {
+  caption = $("text-input").value.trim();
+  paintTextRow();
+  closeTextSheet();
+  draw();
+});
+$("text-clear").addEventListener("click", () => {
+  caption = "";
+  $("text-input").value = "";
+  paintTextRow();
+  closeTextSheet();
+  draw();
+});
+$("text-input").addEventListener("input", () => {
+  caption = $("text-input").value.trim();
+  paintTextRow();
+  draw();
+});
+
+// Removing a stray piece is a mode now, turned on by its own control, so a tap
+// on the preview is never a surprise.
+$("fix").addEventListener("click", () => {
+  picking = !picking;
+  $("fix").setAttribute("aria-pressed", String(picking));
+  $("preview").parentElement.classList.toggle("is-picking", picking);
+  tap();
+});
+
 $("pack-row").addEventListener("click", openPackSheet);
 $("pack-sheet").querySelectorAll("[data-close-pack]").forEach((el) => el.addEventListener("click", closePackSheet));
 $("pack-create").addEventListener("click", () => {
@@ -199,6 +309,14 @@ $("pack-create").addEventListener("click", () => {
   if (!title) { $("pack-name").focus(); return; }
   target = { mode: "new", title };
   $("pack-name").value = "";
+  $("fix-text").textContent = L.fix;
+  $("t-text-row").textContent = L.textRow;
+  $("text-sheet-title").textContent = L.textSheet;
+  $("text-input").placeholder = L.textPlace;
+  $("text-done").textContent = L.textDone;
+  $("text-clear").textContent = L.textClear;
+  $("text-sheet").querySelectorAll("[data-pos]").forEach((b, i) => { b.textContent = L.pos[i]; });
+  paintTextRow();
   paintPackRow();
   tap();
   closePackSheet();
@@ -243,13 +361,14 @@ document.addEventListener("keydown", (e) => {
   if (e.key !== "Escape") return;
   if (!$("sheet").hidden) closeSheet();
   if (!$("pack-sheet").hidden) closePackSheet();
+  if (!$("text-sheet").hidden) closeTextSheet();
 });
-try { tg?.BackButton?.onClick(() => { closeSheet(); closePackSheet(); }); } catch {}
+try { tg?.BackButton?.onClick(() => { closeSheet(); closePackSheet(); closeTextSheet(); }); } catch {}
 
-document.querySelectorAll(".seg").forEach((b) => {
+document.querySelectorAll("#rim-seg .seg").forEach((b) => {
   b.addEventListener("click", () => {
     rim = Number(b.dataset.rim);
-    document.querySelectorAll(".seg").forEach((x) => x.classList.remove("is-on"));
+    document.querySelectorAll("#rim-seg .seg").forEach((x) => x.classList.remove("is-on"));
     b.classList.add("is-on");
     tap();
     draw();
@@ -266,7 +385,7 @@ $("shadow").addEventListener("click", () => {
 // A tap on the preview removes the piece under it, which is how an extra thing
 // the cutout picked up next to the subject gets taken off.
 $("preview").addEventListener("click", (e) => {
-  if (!pieces || !sticker) return;
+  if (!picking || !pieces || !sticker) return;
   const c = $("preview");
   const r = c.getBoundingClientRect();
   const cx = (e.clientX - r.left) * (c.width / r.width);
@@ -355,7 +474,7 @@ function draw() {
   if (!source || !mask) return;
   try {
     const used = maskWithout(mask, pieces.labels, dropped);
-    sticker = makeSticker(source, used, source.width, source.height, { rim, shadow });
+    sticker = makeSticker(source, used, source.width, source.height, { rim, shadow, rimColor, text: caption, textPos: capPos });
     for (const id of ["preview", "done-preview"]) {
       const c = $(id);
       c.width = sticker.width; c.height = sticker.height;
@@ -365,8 +484,15 @@ function draw() {
     const many = keptCount(pieces.sizes, dropped) > 1;
     const removedByHand = dropped.size > autoDropped.size;
     $("hint").hidden = !many && !removedByHand;
-    $("hint-text").textContent = many ? L.tapHint : "";
+    $("fix").hidden = !many;
+    if (!many && picking) {
+      picking = false;
+      $("fix").setAttribute("aria-pressed", "false");
+      $("preview").parentElement.classList.remove("is-picking");
+    }
     $("reset").hidden = !removedByHand;
+    // Colour only matters while there is a rim to colour.
+    $("rim-colors").hidden = rim === 0;
   } catch (e) {
     console.error(e);
     toast(L.errEmpty, true);
@@ -403,7 +529,15 @@ async function save() {
     // always belongs with the first.
     target = { mode: "existing", name: out.name, title: out.title || packLabel() };
     packs = [];
-    paintPackRow();
+    $("fix-text").textContent = L.fix;
+  $("t-text-row").textContent = L.textRow;
+  $("text-sheet-title").textContent = L.textSheet;
+  $("text-input").placeholder = L.textPlace;
+  $("text-done").textContent = L.textDone;
+  $("text-clear").textContent = L.textClear;
+  $("text-sheet").querySelectorAll("[data-pos]").forEach((b, i) => { b.textContent = L.pos[i]; });
+  paintTextRow();
+  paintPackRow();
     packLink = out.link;
     $("done-title").textContent = out.duplicate ? L.dupe : L.done;
     $("done-sub").textContent = out.duplicate ? L.dupeSub : L.doneSub;
@@ -421,12 +555,13 @@ async function save() {
 // Used by the end to end test to render every rim setting without clicking.
 window.__src = () => source;
 window.__mask = () => mask;
-window.__probe = (r, sh = true) => makeSticker(source, maskWithout(mask, pieces.labels, dropped), source.width, source.height, { rim: r, shadow: sh });
+window.__probe = (r, sh = true) => makeSticker(source, maskWithout(mask, pieces.labels, dropped), source.width, source.height, { rim: r, shadow: sh, rimColor, text: caption, textPos: capPos });
 window.__pieces = () => ({ sizes: [...pieces.sizes], dropped: [...dropped] });
 
 // --- boot ------------------------------------------------------------------
 applyCopy();
 buildEmoji();
+buildColors();
 
 if (tg) {
   tg.ready();
